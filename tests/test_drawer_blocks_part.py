@@ -19,7 +19,7 @@ def test_the_rules_of_the_generator_are_an_exact_copy_of_the_core():
 
 
 def test_the_part_is_registered_with_the_defaults_of_the_spreadsheet():
-    assert list(PARTS) == ["drawer_blocks"] and PART.tab == "drawer_blocks"
+    assert "drawer_blocks" in PARTS and PART.tab == "drawer_blocks"
     p = PART.normalise({})
     assert p["drawers"] == 2 and p["width"] == "760mm" and p["slide_height"] == "35mm" and p["slide_clearance"] == "0.5mm"
     assert PART.output_names(p) == ("Drawer Blocks - 2 drawers 760x350x540.csv",)

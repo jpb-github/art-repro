@@ -1,0 +1,106 @@
+"""The rules of the framed art: a wooden frame with mitred corners whose backing panel sits in a groove of the sides. Standard
+library only; generators/FramedArt/skills/framed-art-generator/scripts/f01_rules.py is an exact copy (a test keeps them equal).
+
+All lengths in mm. The frame is width x height seen from the front; every side is `border` thick and `depth` deep. The groove is
+`groove` deep in the inner face of each side and as wide as the backing is thick; `rear_space` is left between the back edge of the
+sides and the back face of the backing. The front view uses x to the right and y down from the top left corner of the frame.
+"""
+import math
+from dataclasses import dataclass
+
+PLAY = 0.5                 # between each edge of the backing and the bottom of the groove
+
+
+class FrameError(ValueError):
+    """An impossible frame; .param names the parameter at fault, .message says why."""
+
+    def __init__(self, param: str, message: str):
+        super().__init__("%s: %s" % (param, message))
+        self.param = param
+        self.message = message
+
+
+@dataclass(frozen=True)
+class Frame:
+    width: float
+    height: float
+    border: float
+    depth: float
+    backing: float
+    groove: float
+    rear_space: float
+    opening_w: float
+    opening_h: float
+    backing_w: float
+    backing_h: float
+    front_space: float          # in front of the backing, inside the frame
+    backing_y: float            # depth of the front face of the backing (0 = front of the frame)
+
+
+@dataclass(frozen=True)
+class Shape:
+    kind: str                   # "frame", "backing", "mitre", "groove" or "edge"
+    points: tuple               # (x, y) in mm
+    closed: bool
+    dashed: bool                # hidden behind the sides
+
+
+def plan_frame(*, width: float, height: float, border: float, depth: float, backing: float, groove: float,
+               rear_space: float) -> Frame:
+    """The sizes of the frame and its backing; raises FrameError naming the parameter at fault."""
+    for name, value in (("width", width), ("height", height), ("border", border), ("depth", depth), ("backing", backing),
+                        ("groove", groove), ("rear_space", rear_space)):
+        if not math.isfinite(value):
+            raise FrameError(name, "must be a finite number")
+    for name, value in (("width", width), ("height", height), ("border", border), ("depth", depth), ("backing", backing),
+                        ("groove", groove)):
+        if not value > 0:
+            raise FrameError(name, "must be more than 0")
+    if not rear_space >= 0:
+        raise FrameError("rear_space", "must not be negative")
+    opening_w, opening_h = round(width - 2 * border, 3), round(height - 2 * border, 3)
+    if opening_w <= 0 or opening_h <= 0:
+        raise FrameError("border", "no opening is left: twice the border (%g) must be less than the width and the height" % (2 * border))
+    if groove >= border:
+        raise FrameError("groove", "must be less than the border thickness (%g)" % border)
+    if groove <= PLAY:
+        raise FrameError("groove", "must be more than the play of the backing (%g)" % PLAY)
+    front_space = round(depth - rear_space - backing, 3)
+    if front_space <= 0:
+        raise FrameError("rear_space", "with the backing (%g) it must be less than the depth (%g)" % (backing, depth))
+    return Frame(width, height, border, depth, backing, groove, rear_space, opening_w, opening_h,
+                 round(opening_w + 2 * (groove - PLAY), 3), round(opening_h + 2 * (groove - PLAY), 3), front_space, front_space)
+
+
+def _rect(f: Frame, inset: float) -> tuple:
+    x0, y0, x1, y1 = inset, inset, round(f.width - inset, 3), round(f.height - inset, 3)
+    return ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+
+
+def front_view(f: Frame) -> list[Shape]:
+    """The frame seen from the front, in painting order: the outline, the backing seen in the opening, the mitres, then dashed
+    the bottom of the groove and the edge of the backing, both hidden behind the sides."""
+    outer, inner = _rect(f, 0), _rect(f, f.border)
+    return [Shape("frame", outer, True, False),
+            Shape("backing", inner, True, False),
+            *(Shape("mitre", (a, b), False, False) for a, b in zip(outer, inner)),
+            Shape("groove", _rect(f, round(f.border - f.groove, 3)), True, True),
+            Shape("edge", _rect(f, round(f.border - f.groove + PLAY, 3)), True, True)]
+
+
+_SVG_STYLE = {"frame": ("#CFA877", "#1F2A30", 0.5), "backing": ("#DDC598", "#1F2A30", 0.5), "mitre": ("none", "#1F2A30", 0.5),
+              "groove": ("none", "#1F2A30", 0.25), "edge": ("none", "#8A5A2B", 0.25)}
+
+
+def svg_text(f: Frame) -> str:
+    """The front view as an SVG drawn at true size."""
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<svg xmlns="http://www.w3.org/2000/svg" width="%gmm" height="%gmm" viewBox="0 0 %g %g">' % (
+                 f.width, f.height, f.width, f.height)]
+    for s in front_view(f):
+        fill, stroke, thickness = _SVG_STYLE[s.kind]
+        dash = ' stroke-dasharray="2 1.5"' if s.dashed else ""
+        lines.append('  <%s points="%s" fill="%s" stroke="%s" stroke-width="%g"%s/>' % (
+            "polygon" if s.closed else "polyline", " ".join("%g,%g" % p for p in s.points), fill, stroke, thickness, dash))
+    lines.append("</svg>")
+    return "\n".join(lines) + "\n"

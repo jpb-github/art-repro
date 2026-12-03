@@ -13,7 +13,8 @@ from core.jobs import SaveError, default_save_name, find_conflicts, save
 
 MAX_LISTED = 8
 FILTERS = {".csv": "CSV files (*.csv);;All files (*)", ".txt": "Text files (*.txt);;All files (*)",
-           ".step": "STEP files (*.step);;All files (*)"}
+           ".step": "STEP files (*.step);;All files (*)",
+           ".svg": "SVG files (*.svg);;All files (*)"}
 
 
 def choose_destination(parent: QWidget | None, start: Path, is_folder: bool) -> Path | None:

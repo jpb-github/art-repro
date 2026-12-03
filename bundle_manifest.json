@@ -1,4 +1,7 @@
 {
  "generators/DrawerBlocks/skills/drawer-blocks-generator/scripts/build_cutlist.py": "6f891969c37ddfe9aff43d605201220024992d6791d6a31eaaf47d58e9013d63",
- "generators/DrawerBlocks/skills/drawer-blocks-generator/scripts/d02_rules.py": "ceae2033f22ffa5212cdaab014b14f2c0e18598fb2158e74e00f64dea70554bf"
+ "generators/DrawerBlocks/skills/drawer-blocks-generator/scripts/d02_rules.py": "ceae2033f22ffa5212cdaab014b14f2c0e18598fb2158e74e00f64dea70554bf",
+ "generators/FramedArt/skills/framed-art-generator/scripts/build_front_view.py": "2d312326ee75a6ae3ebcab22eb092966365ff554326f5c27462bf89068416d11",
+ "generators/FramedArt/skills/framed-art-generator/scripts/build_model.py": "62a476a878b0eed456b65ce859778577018511d9b87c33e2c967411c2d19b4fe",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f01_rules.py": "e4a22855f0acd4e96b13a2f496d565f67ceacc74f8f5ddf788fe6f4615f0114e"
 }

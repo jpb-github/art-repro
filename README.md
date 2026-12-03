@@ -11,9 +11,11 @@ Desktop app (PySide6) that generates cutsheets for the fabrication of wood furni
 
 - Drawer Blocks: the pieces of MDF to cut for a block of drawers (outside box, drawers on outside slides, facades), from the available space; the list, with the pocket screws and drawer pulls, is shown live in one list, a perspective view of the block is always drawn under it, Generate saves the list as a CSV. Cutsheet packs the pieces on MDF sheets (size and saw kerf in the form) with edge-to-edge cuts and writes a PDF: a summary, one page per sheet with the numbered cuts, the kerf, the pocket screw marks and the cut instructions, and the pieces drawn large with their dimensions. It searches for 15 s on up to 80 % of the cores; Refine searches further from the last result. All dimensions in mm.
 
+- Framed Art: a wooden frame with mitred corners whose backing panel sits in a groove of the sides, leaving room behind it for electronics (the first step of the Coral wall art, `WORKLOG.md`). Size of the frame, border thickness and depth, backing, groove and rear space in the form; the front view is drawn live. 2D view saves it as an SVG at true size, 3D model saves a STEP file (CadQuery).
+
 ## Files
 
-- `core/` parameters, catalogue, runner, cache, jobs (one part: `drawer_blocks`); `app/` the GUI; `generators/` the generator scripts (`DrawerBlocks`).
+- `core/` parameters, catalogue, runner, cache, jobs (parts: `drawer_blocks`, `framed_art_front`, `framed_art_model`); `app/` the GUI; `generators/` the generator scripts (`DrawerBlocks`, `FramedArt`).
 - `docs/superpowers/specs`, `plans`: design and task list.
 - After editing anything under `generators/` or `seed/`: `python tools/sync_generators.py --update-manifest`.
 - `Drawer calculations.xlsx`: the spreadsheet the Drawer Blocks rules started from (some of its formulas were wrong, see the spec).

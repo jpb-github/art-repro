@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import drawer_rules, drawer_view
+from core import drawer_rules, drawer_view, frame_rules
 from core.drawer_rules import DrawerError, Hardware, Piece
+from core.frame_rules import Frame, FrameError
 from core.params import Param, ParamError, fmt_mm, length_mm, normalise_values
 
 
@@ -24,7 +25,7 @@ class Invocation:
 class Part:
     key: str
     label: str
-    tab: Literal["drawer_blocks"]
+    tab: Literal["drawer_blocks", "framed_art"]
     group: str
     params: tuple[Param, ...]
     script: str | None
@@ -163,7 +164,55 @@ def _drawer_blocks() -> Part:
                 "DrawerBlocks/skills/drawer-blocks-generator/scripts/build_cutlist.py", _names=names, _args=args, _check=check)
 
 
-PARTS: dict[str, Part] = {p.key: p for p in (_drawer_blocks(),)}
+# the parameters of the framed art, all lengths; the rules and the command line use the same names (_ become -)
+FRAME_LENGTHS = ("width", "height", "border", "depth", "backing", "groove", "rear_space")
+
+
+def frame_of(p: Mapping) -> Frame:
+    """The frame of the (normalised) parameters of a framed art part; raises ParamError (the rules' FrameError, same parameter)."""
+    try:
+        return frame_rules.plan_frame(**{k: length_mm(p[k]) for k in FRAME_LENGTHS})
+    except FrameError as e:
+        raise ParamError(e.param, e.message)
+
+
+def _frame_params() -> tuple[Param, ...]:
+    def length(name, label, default, lo, hi, help, row, short):
+        return Param(name, label, "length", default, min=lo, max=hi, help=help, row=row, short=short)
+    return (length("width", "Frame width", "300mm", 50, 3000, "outer width of the frame, seen from the front", "Frame", "W"),
+            length("height", "Frame height", "200mm", 50, 3000, "outer height of the frame, seen from the front", "Frame", "H"),
+            length("border", "Border thickness", "18mm", 3, 100, "thickness of a side, as seen from the front", "Border", "Thick"),
+            length("depth", "Border depth", "50mm", 10, 500, "depth of a side, front to back", "Border", "D"),
+            length("backing", "Backing thickness", "6mm", 1, 30, "thickness of the backing panel", "Backing", "Thick"),
+            length("groove", "Groove depth", "6mm", 1, 50, "depth of the groove in the sides that holds the backing", "Backing", "Groove"),
+            length("rear_space", "Space behind", "15mm", 0, 400,
+                   "from the back edge of the sides to the back of the backing, for the electronics", "Behind", "Space"))
+
+
+def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str]) -> Part:
+    def names(p):
+        return (name(p),)
+
+    def args(p, o):
+        opts = []
+        for k in FRAME_LENGTHS:
+            opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
+        return (*opts, "--out", _out(o, names(p)[0]))
+
+    return Part(key, label, "framed_art", "Wall art", _frame_params(),
+                "FramedArt/skills/framed-art-generator/scripts/" + script, _names=names, _args=args, _check=frame_of)
+
+
+def _size(p: Mapping, *keys: str) -> str:
+    return "x".join(fmt_mm(length_mm(p[k])) for k in keys)
+
+
+PARTS: dict[str, Part] = {p.key: p for p in (
+    _drawer_blocks(),
+    _framed_art("framed_art_front", "Framed Art front view", "build_front_view.py",
+                lambda p: "Framed Art front %s.svg" % _size(p, "width", "height")),
+    _framed_art("framed_art_model", "Framed Art 3D model", "build_model.py",
+                lambda p: "Framed Art %s.step" % _size(p, "width", "height", "depth")))}
 
 
 def get_part(key: str) -> Part:

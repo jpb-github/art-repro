@@ -1,7 +1,7 @@
 """Main window of the Cutsheet Generator app: tabs, status bar with the cache size and a clear action, and a log dock.
 
 A thin layer over the core: it gets a JobService (and through it the Cache) and knows nothing about parts or forms; the
-tabs will emit generate_requested (the Drawer Blocks tab is empty for now). Worker threads write to the log through the log_requested signal.
+tabs emit generate_requested. Worker threads write to the log through the log_requested signal.
 """
 import time
 from dataclasses import dataclass
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QDockWidget, QFileDialog, QLabel, QMainWindow, QM
 from app.cutsheet_flow import CutsheetFlow, FlowResult, total_score
 from app.cutsheet_pdf import write_pdf
 from app.drawer_blocks_tab import DrawerBlocksTab
+from app.framed_art_tab import FramedArtTab
 from app.about import APP_NAME, show_about
 from app.job_controller import JobController
 from app.theme import STYLESHEET, app_icon
@@ -113,6 +114,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.tabs)
         self.drawer_blocks_tab = DrawerBlocksTab()
         self.add_tab(self.drawer_blocks_tab, "Drawer Blocks")
+        self.framed_art_tab = FramedArtTab()
+        self.add_tab(self.framed_art_tab, "Framed Art")
 
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
@@ -157,6 +160,7 @@ class MainWindow(QMainWindow):
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
         self.drawer_blocks_tab.generate_requested.connect(self.start_job)
+        self.framed_art_tab.generate_requested.connect(self.start_job)
         self.cutsheet_flow = CutsheetFlow(self)
         self.drawer_blocks_tab.cutsheet_requested.connect(lambda params: self.start_cutsheet(params, refine=False))
         self.drawer_blocks_tab.refine_requested.connect(lambda params: self.start_cutsheet(params, refine=True))
@@ -315,6 +319,7 @@ class MainWindow(QMainWindow):
 
     def _set_busy(self, busy: bool) -> None:
         self.drawer_blocks_tab.set_busy(busy)
+        self.framed_art_tab.set_busy(busy)
         self.cancel_button.setVisible(busy)
         self.clear_cache_action.setEnabled(not busy)
         self._busy = busy
