@@ -39,8 +39,8 @@ class Frame:
 
 @dataclass(frozen=True)
 class Shape:
-    kind: str                   # "frame", "backing", "mitre", "contour", "groove" or "edge"
-    points: tuple               # (x, y) in mm; of the contour: the start, then three points per cubic Bezier segment
+    kind: str                   # "frame", "backing", "mitre", "cell", "curved_cell", "contour", "groove" or "edge"
+    points: tuple               # (x, y) in mm; of the contour and a curved cell: the start, then three points per cubic Bezier
     closed: bool
     dashed: bool                # hidden behind the sides
 
@@ -77,35 +77,51 @@ def _rect(f: Frame, inset: float) -> tuple:
     return ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
 
 
-def front_view(f: Frame, beziers: tuple | None = None) -> list[Shape]:
+def _curve(beziers) -> tuple:
+    return (beziers[0][0], *(p for b in beziers for p in b[1:]))
+
+
+def _cell(pieces) -> Shape:
+    """The outline of a paving cell: its pieces are straight (two points) or all cubic Beziers (four)."""
+    if len(pieces[0]) == 4:
+        return Shape("curved_cell", _curve(pieces), True, False)
+    return Shape("cell", tuple(p[0] for p in pieces), True, False)
+
+
+def front_view(f: Frame, beziers: tuple | None = None, cells: tuple = ()) -> list[Shape]:
     """The frame seen from the front, in painting order: the outline, the backing seen in the opening, the mitres, the paving
-    contour on the backing when its Bezier segments are given, then dashed the bottom of the groove and the edge of the backing,
-    both hidden behind the sides."""
+    cells (each the tuple of its pieces) and the paving contour on the backing when they are given, then dashed the bottom of the
+    groove and the edge of the backing, both hidden behind the sides."""
     outer, inner = _rect(f, 0), _rect(f, f.border)
     return [Shape("frame", outer, True, False),
             Shape("backing", inner, True, False),
             *(Shape("mitre", (a, b), False, False) for a, b in zip(outer, inner)),
-            *([Shape("contour", (beziers[0][0], *(p for b in beziers for p in b[1:])), True, False)] if beziers else []),
+            *(_cell(pieces) for pieces in cells),
+            *([Shape("contour", _curve(beziers), True, False)] if beziers else []),
             Shape("groove", _rect(f, round(f.border - f.groove, 3)), True, True),
             Shape("edge", _rect(f, round(f.border - f.groove + PLAY, 3)), True, True)]
 
 
 _SVG_STYLE = {"frame": ("#CFA877", "#1F2A30", 0.5), "backing": ("#DDC598", "#1F2A30", 0.5), "mitre": ("none", "#1F2A30", 0.5),
+              "cell": ("none", "#1F2A30", 0.3), "curved_cell": ("none", "#1F2A30", 0.3),
               "contour": ("none", "#A5473D", 0.7), "groove": ("none", "#1F2A30", 0.25), "edge": ("none", "#8A5A2B", 0.25)}
 
 
-def svg_text(f: Frame, beziers: tuple | None = None) -> str:
+def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = ()) -> str:
     """The front view as an SVG drawn at true size."""
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<svg xmlns="http://www.w3.org/2000/svg" width="%gmm" height="%gmm" viewBox="0 0 %g %g">' % (
                  f.width, f.height, f.width, f.height)]
-    for s in front_view(f, beziers):
+    for s in front_view(f, beziers, cells):
         fill, stroke, thickness = _SVG_STYLE[s.kind]
-        if s.kind == "contour":
+        if s.kind in ("contour", "cell", "curved_cell"):
             points = ["%.4f,%.4f" % p for p in s.points]
-            curves = "".join(" C %s %s %s" % tuple(points[i:i + 3]) for i in range(1, len(points), 3))
+            if s.kind == "cell":
+                rest = "".join(" L " + p for p in points[1:])
+            else:
+                rest = "".join(" C %s %s %s" % tuple(points[i:i + 3]) for i in range(1, len(points), 3))
             lines.append('  <path d="M %s%s Z" fill="%s" stroke="%s" stroke-width="%g"/>' % (
-                points[0], curves, fill, stroke, thickness))
+                points[0], rest, fill, stroke, thickness))
             continue
         dash = ' stroke-dasharray="2 1.5"' if s.dashed else ""
         lines.append('  <%s points="%s" fill="%s" stroke="%s" stroke-width="%g"%s/>' % (

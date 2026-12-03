@@ -8,9 +8,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import drawer_rules, drawer_view, frame_contour, frame_rules
+from core import drawer_rules, drawer_view, frame_contour, frame_paving, frame_rules
 from core.drawer_rules import DrawerError, Hardware, Piece
 from core.frame_contour import Contour, ContourError
+from core.frame_paving import Paving, PavingError
 from core.frame_rules import Frame, FrameError
 from core.params import Param, ParamError, fmt_mm, length_mm, normalise_values
 
@@ -193,6 +194,31 @@ def contour_of(p: Mapping) -> Contour:
         raise ParamError(e.param, e.message)
 
 
+# the parameters of the paving cells; the same names on the command line (_ become -); only the front view takes them
+PAVING = ("cells", "cell_segments", "cell_randomness", "cell_outline", "fit", "rotation", "paving_seed")
+
+
+def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
+    """The cells inside the contour of the (normalised) parameters of a framed art part; raises ParamError like frame_of.
+    Takes many seconds for loose cells, so it is not part of the validation of the form; stop: see frame_paving.plan_paving."""
+    f, c = frame_of(p), contour_of(p)
+    try:
+        return frame_paving.plan_paving(
+            contour_beziers=c.beziers, contour_area=c.area, opening=(f.border, f.border, f.width - f.border, f.height - f.border),
+            cells=p["cells"], segments=p["cell_segments"], randomness=p["cell_randomness"], outline=p["cell_outline"],
+            fit=p["fit"], rotation=p["rotation"], seed=p["paving_seed"], stop=stop)
+    except PavingError as e:
+        raise ParamError(e.param, e.message)
+
+
+def _check_frame_art(p: Mapping) -> None:
+    contour_of(p)
+    try:
+        frame_paving.check_fit(p["fit"])
+    except PavingError as e:
+        raise ParamError(e.param, e.message)
+
+
 def _frame_params() -> tuple[Param, ...]:
     def length(name, label, default, lo, hi, help, row, short):
         return Param(name, label, "length", default, min=lo, max=hi, help=help, row=row, short=short)
@@ -211,10 +237,25 @@ def _frame_params() -> tuple[Param, ...]:
             Param("randomness", "Randomness", "int", 40, min=0, max=100,
                   help="0: near an ellipse; 100: strongly uneven, with concave segments", row="Shape", short="Random"),
             Param("seed", "Seed", "int", 0, min=0, max=SEEDS - 1,
-                  help="the number of the random draw: type an old one to get its shape back", row="Shape", short="Seed"))
+                  help="the number of the random draw: type an old one to get its shape back", row="Shape", short="Seed"),
+            Param("cells", "Cells", "int", 25, min=4, max=200, help="approximate number of cells of the paving",
+                  row="Cells", short="Count"),
+            Param("cell_segments", "Cell segments", "int", 6, min=3, max=16, help="base number of segments of a cell",
+                  row="Cells", short="Segments"),
+            Param("cell_randomness", "Cell randomness", "int", 40, min=0, max=100,
+                  help="irregularity of the shapes, sizes and places of the cells", row="Irregular", short="Random"),
+            Param("cell_outline", "Outline", "choice", "smooth", choices=("smooth", "geometric"),
+                  help="cells bounded by splines or by straight segments"),
+            Param("fit", "Fit mm", "float", -1, min=-1, max=20,
+                  help="-1: fitted cells; 0: loose cells that touch; more: loose cells at least this apart, in mm",
+                  row="Spacing", short="Fit mm"),
+            Param("rotation", "Rotation", "int", 15, min=0, max=30,
+                  help="degrees each layer of cells is turned from the one inside it", row="Layers", short="Rotation"),
+            Param("paving_seed", "Paving seed", "int", 0, min=0, max=SEEDS - 1,
+                  help="the number of the random draw of the cells: type an old one to get them back", row="Layers", short="Seed"))
 
 
-def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str]) -> Part:
+def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str], paving: bool = False) -> Part:
     def names(p):
         return (name(p),)
 
@@ -224,11 +265,13 @@ def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str
             opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
         for k in CONTOUR_INTS:
             opts += ["--" + k, str(p[k])]
+        for k in PAVING if paving else ():
+            opts += ["--" + k.replace("_", "-"), "%g" % p[k] if k == "fit" else str(p[k])]
         return (*opts, "--out", _out(o, names(p)[0]))
 
     return Part(key, label, "framed_art", "Wall art", _frame_params(),
                 "FramedArt/skills/framed-art-generator/scripts/" + script, cached=False, _names=names, _args=args,
-                _check=contour_of)
+                _check=_check_frame_art)
 
 
 def _size(p: Mapping, *keys: str) -> str:
@@ -238,7 +281,8 @@ def _size(p: Mapping, *keys: str) -> str:
 PARTS: dict[str, Part] = {p.key: p for p in (
     _drawer_blocks(),
     _framed_art("framed_art_front", "Framed Art front view", "build_front_view.py",
-                lambda p: "Framed Art front %s seed %d.svg" % (_size(p, "width", "height"), p["seed"])),
+                lambda p: "Framed Art front %s seed %d-%d.svg" % (_size(p, "width", "height"), p["seed"], p["paving_seed"]),
+                paving=True),
     _framed_art("framed_art_model", "Framed Art 3D model", "build_model.py",
                 lambda p: "Framed Art %s seed %d.step" % (_size(p, "width", "height", "depth"), p["seed"])))}
 

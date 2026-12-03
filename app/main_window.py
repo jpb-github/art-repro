@@ -405,6 +405,7 @@ class MainWindow(QMainWindow):
             self._report_failure(self, result.error, details)
 
     def closeEvent(self, event) -> None:
+        self.framed_art_tab.shutdown()
         if self.cutsheet_flow.is_running():
             self.cutsheet_flow.cancel()
             self.cutsheet_flow.wait(30)

@@ -1,6 +1,6 @@
 # Paving of the contour: design
 
-Date: 2026-12-03. Status: approved by the user. Builds on `2026-12-03-paving-contour-design.md`.
+Date: 2026-12-03. Status: approved by the user; 2D built. Builds on `2026-12-03-paving-contour-design.md`.
 
 ## Scope of the first build
 
@@ -76,7 +76,9 @@ drawn at each launch, shown, typed to get a paving back, not remembered, kept by
   randomness grows): smooth = the periodic B-spline, geometric = the polygon itself. Its area is A, varied by up to 20 % at
   randomness 100; its orientation is random.
 - Layer by layer from the centre, it starts outside its place and slides in a straight line towards the centre until it is `fit`
-  from a cell already placed (0: touching). It is not deformed, so gaps remain. No two cells are ever closer than `fit`, nor
+  from a cell already placed (0: touching). Then (added on the user's request after the first build) it slides on, beside or past
+  what stopped it, while that brings it nearer to the centre. This is tried with the cell turned 8 ways from its
+  random orientation and the one ending nearest to the centre is kept (also added on request). It is not deformed, so gaps remain. No two cells are ever closer than `fit`, nor
   overlap. Distances are measured to 0.05 mm.
 
 ## View and files

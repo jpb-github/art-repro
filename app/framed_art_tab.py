@@ -1,24 +1,30 @@
-"""The Framed Art tab: the form of the wooden frame, its backing and the paving contour (generated from the catalogue) on the left;
-on the right the front view, always following the form, and the backing size, the space in front of and behind it, the seed of the
-contour and the area it covers. "2D view" saves that view as an SVG, "3D model" saves a STEP file of the frame.
+"""The Framed Art tab: the form of the wooden frame, its backing, the paving contour and its cells (generated from the catalogue)
+on the left; on the right the front view, always following the form, and the backing size, the space in front of and behind it, the
+seed of the contour, the area it covers and the number of cells. "2D view" saves that view as an SVG, "3D model" saves a STEP file
+of the frame and the contour (not yet the cells).
 
-The contour is random: the tab draws a new seed at each launch and on "New shape"; a typed seed brings its shape back. The seed is
-not remembered between launches. The tab only emits generate_requested(part, params) with the normalised parameters (the seed
-among them, so the files hold the shape on screen); both parts have the same parameters.
+The contour and the cells are random, each with its own seed: the tab draws both at each launch and one of them on "New shape" or
+"New paving"; a typed seed brings its draw back. The seeds are not remembered between launches. Loose or many cells take a while to
+place: they are computed after a pause in the editing, beside the window (app.paving_job), and an edit stops that. The tab only emits generate_requested(part, params) with the normalised
+parameters (the seeds among them, so the files hold what is on screen); both parts have the same parameters.
 """
 import random
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from app import settings
 from app.front_view import FrontView
 from app.param_form import ParamForm, _scrolling
-from core.catalogue import SEEDS, contour_of, frame_of, get_part
+from app.paving_job import PavingJob
+from core.catalogue import SEEDS, contour_of, frame_of, get_part, paving_of
 
-HINT = ("A wooden frame whose backing sits in a groove, with room behind it for the electronics. The red contour bounds the "
-        "paving. All dimensions in mm. 2D view saves an SVG at true size, 3D model a STEP file.")
+HINT = ("A wooden frame with room behind its backing for the electronics; the red contour bounds the paving. All dimensions "
+        "in mm. 2D view saves an SVG at true size, 3D model a STEP file (cells not yet in it).")
 NO_VIEW = "Nothing to draw: the form has an error."
+SEED_FIELDS = ("seed", "paving_seed")
+SLOW_CELLS = {True: 0, False: 100}           # loose (True) or fitted cells: above this number they wait for a pause
+PAUSE_MS = 400
 
 
 class FramedArtTab(QWidget):
@@ -29,9 +35,17 @@ class FramedArtTab(QWidget):
         self._front = get_part("framed_art_front")
         self._model = get_part("framed_art_model")
         self._busy = False
+        self._holding = False                    # True while several fields are set at once
+        self._params: dict | None = None
+        self._paving = None                      # (parameters, result) of the last paving computed
+        self.paving_timer = QTimer(self)
+        self.paving_timer.setSingleShot(True)
+        self.paving_timer.setInterval(PAUSE_MS)
+        self.paving_job = PavingJob(lambda params, stop: paving_of(params, stop), self)
         self.form = ParamForm(self._front)
         self.form.restore(settings.load_form("framed_art"))
-        self.form.set_value("seed", random.randrange(SEEDS))            # a new shape at each launch
+        for name in SEED_FIELDS:                                        # a new shape and paving at each launch
+            self.form.set_value(name, random.randrange(SEEDS))
         self.view = FrontView()
         self.summary_label = QLabel()
         self.summary_label.setObjectName("pieceTotal")
@@ -42,6 +56,8 @@ class FramedArtTab(QWidget):
         self.reset_button = QPushButton("Reset to defaults")
         self.shape_button = QPushButton("New shape")
         self.shape_button.setToolTip("Draw a new random seed for the paving contour")
+        self.paving_button = QPushButton("New paving")
+        self.paving_button.setToolTip("Draw a new random seed for the cells; the contour stays")
         self.front_button = QPushButton("2D view")
         self.front_button.setToolTip("Save the front view as an SVG file")
         self.model_button = QPushButton("3D model")
@@ -59,13 +75,18 @@ class FramedArtTab(QWidget):
         buttons.setSpacing(10)
         buttons.addWidget(hint, 1)
         buttons.addWidget(self.reset_button, 0, Qt.AlignBottom)
-        buttons.addWidget(self.shape_button, 0, Qt.AlignBottom)
         buttons.addWidget(self.front_button, 0, Qt.AlignBottom)
         buttons.addWidget(self.model_button, 0, Qt.AlignBottom)
         right = QVBoxLayout()
         right.setSpacing(4)
         right.addWidget(self.view, 1)
         right.addWidget(self.summary_label)
+        draws = QHBoxLayout()                                   # under the view: the buttons that draw it again
+        draws.setSpacing(10)
+        draws.addStretch(1)
+        draws.addWidget(self.shape_button)
+        draws.addWidget(self.paving_button)
+        right.addLayout(draws)
         body = QHBoxLayout()
         body.setSpacing(20)
         self.form_area = _scrolling(self.form)
@@ -93,31 +114,38 @@ class FramedArtTab(QWidget):
         self.front_button.clicked.connect(lambda: self._emit(self._front))
         self.model_button.clicked.connect(lambda: self._emit(self._model))
         self.reset_button.clicked.connect(self._reset)
-        self.shape_button.clicked.connect(self.new_seed)
+        self.shape_button.clicked.connect(lambda: self.new_seed("seed"))
+        self.paving_button.clicked.connect(lambda: self.new_seed("paving_seed"))
+        self.paving_timer.timeout.connect(self._start_paving)
+        self.paving_job.finished.connect(self._paving_done)
         self._update_buttons()
         self._update_view()
 
     def _remember(self) -> None:
-        """The last valid values of the form are kept for the next launch, except the seed."""
-        if self.form.is_valid():
-            settings.remember_form("framed_art", {k: v for k, v in self.form.raw().items() if k != "seed"})
+        """The last valid values of the form are kept for the next launch, except the seeds."""
+        if self.form.is_valid() and not self._holding:
+            settings.remember_form("framed_art", {k: v for k, v in self.form.raw().items() if k not in SEED_FIELDS})
 
-    def new_seed(self) -> None:
-        old = str(self.form.raw()["seed"]).strip()
+    def new_seed(self, name: str) -> None:
+        old = str(self.form.raw()[name]).strip()
         seed = random.randrange(SEEDS)
         while str(seed) == old:
             seed = random.randrange(SEEDS)
-        self.form.set_value("seed", seed)
+        self.form.set_value(name, seed)
 
     def _reset(self) -> None:
-        """The defaults, but the shape stays: the seed is kept (a new one when the field does not hold a seed)."""
-        seed = str(self.form.raw()["seed"])
-        keep = not self.form.field_error("seed")
+        """The defaults, but the draws stay: the seeds are kept (a new one when a field does not hold a seed)."""
+        kept = {name: str(self.form.raw()[name]) for name in SEED_FIELDS if not self.form.field_error(name)}
+        self._holding = True
         self.form.reset()
-        if keep:
-            self.form.set_value("seed", seed)
-        else:
-            self.new_seed()
+        for name in SEED_FIELDS:
+            if name in kept:
+                self.form.set_value(name, kept[name])
+            else:
+                self.new_seed(name)
+        self._holding = False
+        self._update_view()
+        self._remember()
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
@@ -129,17 +157,59 @@ class FramedArtTab(QWidget):
         self.model_button.setEnabled(ready)
 
     def _update_view(self) -> None:
-        params = self.form.params()
+        if self._holding:
+            return
+        self._params = params = self.form.params()
+        if params is not None and self.paving_job.params() == params:
+            return                                          # already being computed
+        self.paving_timer.stop()
+        self.paving_job.cancel()
         if params is None:
             self.view.set_message(NO_VIEW)
             self.summary_label.setText("")
-            return
+        elif self._paving and self._paving[0] == params:
+            self._show(params, self._paving[1])
+        elif params["cells"] > SLOW_CELLS[params["fit"] >= 0]:
+            self._show(params, None)
+            self.paving_timer.start()
+        else:
+            self._paving = (params, paving_of(params))
+            self._show(*self._paving)
+
+    def _start_paving(self) -> None:
+        """The pause after the last edit is over."""
+        self.paving_timer.stop()
+        if self._params is not None:
+            self.paving_job.start(self._params)
+
+    def _paving_done(self, params: dict, paving, error: str) -> None:
+        if paving is None:
+            self._show(params, None, "failed: %s" % error)
+        else:
+            self._paving = (params, paving)
+            self._show(params, paving)
+
+    def shutdown(self) -> None:
+        """Stop what is still computing; the window calls it when it closes."""
+        self.paving_timer.stop()
+        self.paving_job.shutdown()
+
+    def _show(self, params: dict, paving, missing: str = "computing ...") -> None:
+        """The view and the summary; paving None: there are no cells to draw, and `missing` says why."""
         f, c = frame_of(params), contour_of(params)
-        self.view.set_frame(f, c.beziers)
+        self.view.set_frame(f, c.beziers, tuple(cell.pieces for cell in paving.cells) if paving else ())
         covers = ("asked %g %%, this shape fits %.1f %%" % (c.asked, c.coverage) if c.reduced else "covers %.1f %%" % c.coverage)
+        if paving is None:
+            cells = missing
+        elif not paving.cells:
+            cells = "no cell fits (asked about %d), seed %d" % (paving.asked, params["paving_seed"])
+        else:
+            cells = "%d cell%s (asked about %d), average %.1f cm\u00b2, seed %d" % (
+                len(paving.cells), "s" if len(paving.cells) > 1 else "", paving.asked, paving.average / 100, params["paving_seed"])
         self.summary_label.setText("Backing %g x %g mm, %g mm in front of it, %g mm behind (electronics)\n"
-                                   "Contour: seed %d, %s (%.0f cm\u00b2)" % (
-                                       f.backing_w, f.backing_h, f.front_space, f.rear_space, params["seed"], covers, c.area / 100))
+                                   "Contour: seed %d, %s (%.0f cm\u00b2)\nPaving: %s" % (
+                                       f.backing_w, f.backing_h, f.front_space, f.rear_space, params["seed"], covers, c.area / 100,
+                                       cells))
 
     def _emit(self, part) -> None:
         params = self.form.params()
