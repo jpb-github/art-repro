@@ -98,6 +98,10 @@ QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid #8FA0A6; bo
 QCheckBox::indicator:hover {{ border-color: {TEAL}; }}
 QCheckBox::indicator:checked {{ background: {TEAL}; border: 1px solid {TEAL}; }}
 QCheckBox:focus {{ outline: none; }}
+QRadioButton::indicator {{ width: 12px; height: 12px; border: 1px solid #8FA0A6; border-radius: 7px; background: #fff; }}
+QRadioButton::indicator:hover {{ border-color: {TEAL}; }}
+QRadioButton::indicator:checked {{ width: 6px; height: 6px; border: 4px solid {TEAL}; }}
+QRadioButton:focus {{ outline: none; }}
 
 /* ---- collapsible "Advanced" ---- */
 QToolButton#sectionToggle {{ border: none; background: transparent; color: {TEAL}; font-family: {HEAD_FONT};

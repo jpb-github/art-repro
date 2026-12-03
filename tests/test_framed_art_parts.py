@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from core.catalogue import contour_of, frame_of, get_part, height_map_of, paving_of
+from core.catalogue import contour_of, elements_of, frame_of, get_part, height_map_of, paving_of
+from core.elements import number_elements, numbers_of
 from core.frame_rules import svg_text
 from core.params import ParamError
 
@@ -20,7 +21,8 @@ def run(script, args, cwd):
 
 
 @pytest.mark.parametrize("copy, source", [("f01_rules.py", "frame_rules.py"), ("f02_contour.py", "frame_contour.py"),
-                                          ("f03_paving.py", "frame_paving.py")])
+                                          ("f03_paving.py", "frame_paving.py"), ("f04_heights.py", "height_map.py"),
+                                          ("f05_elements.py", "elements.py")])
 def test_the_modules_of_the_generator_are_exact_copies_of_the_core(copy, source):
     assert (SCRIPTS / copy).read_bytes() == (ROOT / "core" / source).read_bytes()
 
@@ -33,11 +35,12 @@ def test_both_parts_share_the_parameters_and_their_defaults():
                  "cell_randomness": 40, "cell_outline": "smooth", "fit": -1.0, "rotation": 15, "paving_seed": 0,
                  "map_style": "curved cuts", "map_order": "neighbours close", "height_min": 5.0, "height_max": 25.0,
                  "height_steps": 3, "map_regions": 8, "map_smoothness": 30, "map_seed": 0}
-    assert FRONT.output_names(p) == ("Framed Art front 300x200 seed 0-0.svg",)
-    q = FRONT.normalise({"seed": "482913", "paving_seed": "77120"})
-    assert FRONT.output_names(q) == ("Framed Art front 300x200 seed 482913-77120.svg",)
-    assert MODEL.output_names(q) == ("Framed Art 300x200x50 seed 482913.step",)          # the model has no paving yet
-    assert "--cells" in FRONT.invocation(q, Path("out")).args and "--cells" not in MODEL.invocation(q, Path("out")).args
+    assert FRONT.output_names(p) == ("Framed Art front 300x200 seed 0-0-0.svg",)
+    q = FRONT.normalise({"seed": "482913", "paving_seed": "77120", "map_seed": "9"})
+    assert FRONT.output_names(q) == ("Framed Art front 300x200 seed 482913-77120-9.svg",)
+    assert MODEL.output_names(q) == ("Framed Art 300x200x50 seed 482913-77120-9.step",)
+    a, b = FRONT.invocation(q, Path("out")).args, MODEL.invocation(q, Path("out")).args
+    assert a[:-1] == b[:-1] and all(o in a for o in ("--cells", "--paving-seed", "--map-style", "--height-max", "--map-seed"))
     assert paving_of(p).asked == 25 and paving_of(p).cells
     assert len(contour_of(p).points) == 8
     assert (frame_of(p).backing_w, frame_of(p).backing_h) == (275, 175)
@@ -75,8 +78,17 @@ def test_the_command_line_writes_the_svg(tmp_path):
     assert r.returncode == 0 and r.stdout.strip().splitlines()[-1] == "OK", r.stdout + r.stderr
     text = (tmp_path / inv.outputs[0]).read_text(encoding="utf-8")
     cells = paving_of(p).cells
-    assert text == svg_text(frame_of(p), contour_of(p).beziers, tuple(c.pieces for c in cells))
-    paths = [e.get("d") for e in ET.fromstring(text).findall("{http://www.w3.org/2000/svg}path")]
+    elements = number_elements(cells)
+    assert text == svg_text(frame_of(p), contour_of(p).beziers, tuple(c.pieces for c in cells), numbers_of(elements))
+    root = ET.fromstring(text)
+    written = root.findall("{http://www.w3.org/2000/svg}text")
+    assert [t.text for t in written] == [str(i + 1) for i in range(len(cells))]
+    for t, e in zip(written, elements):                  # centred on the place of the number, small enough for its element
+        size = float(t.get("font-size"))
+        assert t.get("text-anchor") == "middle" and 0 < size <= 8
+        assert float(t.get("x")) == pytest.approx(e.label[0], abs=1e-3)
+        assert float(t.get("y")) - 0.36 * size == pytest.approx(e.label[1], abs=1e-3)
+    paths = [e.get("d") for e in root.findall("{http://www.w3.org/2000/svg}path")]
     assert len(paths) == 1 + len(cells) and cells
     assert all(d.startswith("M ") and d.endswith(" Z") for d in paths)
     assert [d.count(" C ") for d in paths[:-1]] == [len(c.pieces) for c in cells]
@@ -115,12 +127,29 @@ def test_a_failed_request_is_reported_and_writes_nothing(tmp_path):
     assert not list(tmp_path.glob("*.svg*"))
 
 
-def test_the_height_map_is_on_screen_only():
+def test_the_height_map_changes_the_heights_but_no_number_of_the_svg(tmp_path):
     plain = FRONT.normalise({})
     changed = FRONT.normalise({"map_style": "Radial", "map_order": "Ordered", "height_max": "40", "height_steps": "1",
                                "map_regions": "5", "map_smoothness": "0", "map_seed": "9"})
-    for part in (FRONT, MODEL):
-        a, b = part.invocation(plain, Path("out")), part.invocation(changed, Path("out"))
-        assert a.args == b.args and a.outputs == b.outputs
     m = height_map_of(changed)
     assert m.levels == (5, 22.5, 40) and m.regions == 5 and m == height_map_of(changed)
+    a, b = elements_of(plain), elements_of(changed)
+    assert [(e.number, e.label) for e in a] == [(e.number, e.label) for e in b]
+    assert [e.height for e in a] != [e.height for e in b] and all(5 <= e.height <= 40 for e in b)
+    texts = []
+    for p in (plain, changed):
+        inv = FRONT.invocation(p, tmp_path)
+        assert run("build_front_view.py", inv.args, tmp_path).returncode == 0
+        texts.append((tmp_path / inv.outputs[0]).read_text(encoding="utf-8"))
+    assert texts[0] == texts[1] and "#626262" not in texts[0]          # no greys of the map in the drawing
+
+
+@pytest.mark.parametrize("script, part", [("build_front_view.py", FRONT), ("build_model.py", MODEL)])
+@pytest.mark.parametrize("option, value, param", [("--map-style", "waves", "map_style"), ("--height-max", "1", "height_max"),
+                                                  ("--map-regions", "1", "map_regions")])
+def test_bad_height_values_on_the_command_line_are_reported(tmp_path, script, part, option, value, param):
+    args = list(part.invocation(part.normalise({}), tmp_path).args)
+    args[args.index(option) + 1] = value
+    r = run(script, args, tmp_path)
+    assert r.returncode == 1 and r.stdout.strip().splitlines()[-1].startswith("FAILED: " + param), r.stdout + r.stderr
+    assert not list(tmp_path.glob("Framed Art*"))

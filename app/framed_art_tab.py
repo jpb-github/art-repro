@@ -1,28 +1,31 @@
-"""The Framed Art tab: the form of the wooden frame, its backing, the paving contour and its cells (generated from the catalogue)
-on the left; on the right the front view, always following the form, and the backing size, the space in front of and behind it, the
-seed of the contour, the area it covers and the number of cells. "2D view" saves that view as an SVG, "3D model" saves a STEP file
-of the frame and the contour (not yet the cells).
+"""The Framed Art tab: the form of the wooden frame, its backing, the paving contour, its cells and their heights (generated from
+the catalogue) on the left; on the right the front view, always following the form, and the backing size, the space in front of and
+behind it, the seed of the contour, the area it covers, the number of cells and the heights. "2D view" saves that view as an SVG with
+the elements numbered, "3D model" saves a STEP file of the frame with every element extruded to its height.
 
-The contour and the cells are random, each with its own seed: the tab draws both at each launch and one of them on "New shape" or
-"New paving"; a typed seed brings its draw back. The seeds are not remembered between launches. The cells are placed only when "New
-paving" is pressed, with a new seed unless one was typed; a change that affects them hides them until the next press, or until the
-values are back. Loose or many cells take a while: they are computed beside the window (app.paving_job). The height map inside the
-contour, with a third seed and "New heights", is only drawn on screen and always follows the form. The tab only emits generate_requested(part, params) with the normalised
-parameters (the seeds among them, so the files hold what is on screen); both parts have the same parameters.
+The contour, the cells and the height map are random, each with its own seed: the tab draws them at each launch and one of them on
+"New shape", "New paving" or "New heights"; a typed seed brings its draw back. The seeds are not remembered between launches. The
+cells are placed only when "New paving" is pressed, with a new seed unless one was typed; a change that affects them hides them
+until the next press, or until the values are back. Loose or many cells take a while: they are computed beside the window
+(app.paving_job). The height map inside the contour and the heights it gives the elements always follow the form; "Height map |
+Element heights" chooses which of the two is shown in grey (on screen only, not remembered). The tab only emits
+generate_requested(part, params) with the normalised parameters (the seeds among them, so the files hold what is on screen); both
+parts have the same parameters.
 """
 import random
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QRadioButton, QVBoxLayout, QWidget
 
 from app import settings
 from app.front_view import FrontView
 from app.param_form import ParamForm, _scrolling
 from app.paving_job import PavingJob
 from core.catalogue import CELL_KEYS, MAP_KEYS, SEEDS, contour_of, frame_of, get_part, height_map_of, paving_of
+from core.elements import give_heights, number_elements
 
 HINT = ("A wooden frame with room behind its backing for the electronics; the red contour bounds the paving. All dimensions "
-        "in mm. 2D view saves an SVG at true size, 3D model a STEP file (cells not yet in it).")
+        "in mm. 2D view saves an SVG at true size, 3D model a STEP file.")
 NO_VIEW = "Nothing to draw: the form has an error."
 SEED_FIELDS = ("seed", "paving_seed", "map_seed")
 MAP_SHAPE = ("width", "height", "border", "segments", "coverage", "randomness", "seed")      # the contour the map fills
@@ -31,7 +34,11 @@ OUT_OF_DATE = "out of date, press New paving"
 COMPUTING = "computing ..."
 
 
-def _heights_text(params: dict, m) -> str:
+def _heights_text(params: dict, m, elements: tuple) -> str:
+    """The levels of the map; with cells on screen, the lowest and highest element instead, to keep the line short."""
+    if elements:
+        heights = [e.height for e in elements]
+        return "Heights: elements %.1f to %.1f mm, %d regions, seed %d" % (min(heights), max(heights), m.regions, params["map_seed"])
     if len(m.levels) == 1:
         levels = "flat at %g mm" % m.levels[0]
     elif len(m.levels) > 7:
@@ -39,6 +46,12 @@ def _heights_text(params: dict, m) -> str:
     else:
         levels = "levels %s mm" % " / ".join("%.3g" % v for v in m.levels)
     return "Heights: %d regions, %s, seed %d" % (m.regions, levels, params["map_seed"])
+
+
+def _placed(params: dict, stop=None) -> tuple:
+    """(paving, its cells as numbered elements): what "New paving" computes."""
+    paving = paving_of(params, stop)
+    return paving, number_elements(paving.cells)
 
 
 def _cell_key(params: dict) -> tuple:
@@ -55,9 +68,9 @@ class FramedArtTab(QWidget):
         self._busy = False
         self._holding = False                    # True while several fields are set at once
         self._params: dict | None = None
-        self._paving = None                      # (cell key, result) of the last paving placed
+        self._paving = None                      # (cell key, (paving, elements)) of the last paving placed
         self._map = None                         # (map key, height map) as drawn
-        self.paving_job = PavingJob(lambda params, stop: paving_of(params, stop), self)
+        self.paving_job = PavingJob(_placed, self)
         self.form = ParamForm(self._front)
         self.form.restore(settings.load_form("framed_art"))
         for name in SEED_FIELDS:                                        # a new shape and paving at each launch
@@ -88,6 +101,20 @@ class FramedArtTab(QWidget):
         title.setObjectName("partTitle")
         subtitle = QLabel(self._front.group)
         subtitle.setObjectName("partGroup")
+        self.map_toggle = QRadioButton("Height map")
+        self.map_toggle.setToolTip("Show the height map in grey inside the contour")
+        self.map_toggle.setChecked(True)
+        self.elements_toggle = QRadioButton("Element heights")
+        self.elements_toggle.setToolTip("Show every element in the grey of its height")
+        titles = QVBoxLayout()
+        titles.setSpacing(6)
+        titles.addWidget(title)
+        titles.addWidget(subtitle)
+        head = QHBoxLayout()                                    # the title on the left, what the view shows in grey on the right
+        head.setSpacing(18)
+        head.addLayout(titles, 1)
+        head.addWidget(self.map_toggle, 0, Qt.AlignBottom)
+        head.addWidget(self.elements_toggle, 0, Qt.AlignBottom)
         rule = QFrame()
         rule.setObjectName("rule")
         buttons = QHBoxLayout()                                 # the bottom row: the help on the left, the buttons on the right
@@ -117,8 +144,7 @@ class FramedArtTab(QWidget):
         inside = QVBoxLayout(card)
         inside.setContentsMargins(28, 22, 28, 20)
         inside.setSpacing(6)
-        inside.addWidget(title)
-        inside.addWidget(subtitle)
+        inside.addLayout(head)
         inside.addSpacing(8)
         inside.addWidget(rule)
         inside.addSpacing(10)
@@ -137,6 +163,7 @@ class FramedArtTab(QWidget):
         self.shape_button.clicked.connect(lambda: self.new_seed("seed"))
         self.paving_button.clicked.connect(self.place_paving)
         self.heights_button.clicked.connect(lambda: self.new_seed("map_seed"))
+        self.elements_toggle.toggled.connect(lambda on: self.view.set_shade("elements" if on else "map"))
         self.paving_job.finished.connect(self._paving_done)
         self._update_buttons()
         self._update_view()
@@ -217,27 +244,29 @@ class FramedArtTab(QWidget):
             self._show(params, None, COMPUTING)
             self.paving_job.start(params)
         else:
-            self._paving_done(params, paving_of(params), "")
+            self._paving_done(params, _placed(params), "")
 
-    def _paving_done(self, params: dict, paving, error: str) -> None:
+    def _paving_done(self, params: dict, placed, error: str) -> None:
         """The cells of `params` are there (or failed); the rest of the form may have moved on since."""
-        if paving is None:
+        if placed is None:
             self._show(self._params, None, "failed: %s" % error)
         else:
-            self._paving = (_cell_key(params), paving)
-            self._show(self._params, paving)
+            self._paving = (_cell_key(params), placed)
+            self._show(self._params, placed)
 
     def shutdown(self) -> None:
         """Stop what is still computing; the window calls it when it closes."""
         self.paving_job.shutdown()
 
-    def _show(self, params: dict, paving, missing: str = "") -> None:
-        """The view and the summary; paving None: there are no cells to draw, and `missing` says why."""
+    def _show(self, params: dict, placed, missing: str = "") -> None:
+        """The view and the summary; placed None: there are no cells to draw, and `missing` says why."""
         f, c = frame_of(params), contour_of(params)
         key = tuple(params[k] for k in MAP_SHAPE + MAP_KEYS)
         if self._map is None or self._map[0] != key:
             self._map = (key, height_map_of(params))
-        self.view.set_frame(f, c.beziers, tuple(cell.pieces for cell in paving.cells) if paving else (), self._map[1])
+        paving, numbered = placed or (None, ())
+        elements = give_heights(numbered, self._map[1])
+        self.view.set_frame(f, c.beziers, tuple(cell.pieces for cell in paving.cells) if paving else (), self._map[1], elements)
         covers = ("asked %g %%, this shape fits %.1f %%" % (c.asked, c.coverage) if c.reduced else "covers %.1f %%" % c.coverage)
         if paving is None:
             cells = missing
@@ -249,7 +278,7 @@ class FramedArtTab(QWidget):
         self.summary_label.setText("Backing %g x %g mm, %g mm in front of it, %g mm behind (electronics)\n"
                                    "Contour: seed %d, %s (%.0f cm\u00b2)\nPaving: %s\n%s" % (
                                        f.backing_w, f.backing_h, f.front_space, f.rear_space, params["seed"], covers, c.area / 100,
-                                       cells, _heights_text(params, self._map[1])))
+                                       cells, _heights_text(params, self._map[1], elements)))
 
     def _emit(self, part) -> None:
         params = self.form.params()

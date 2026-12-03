@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import drawer_rules, drawer_view, frame_contour, frame_paving, frame_rules, height_map
+from core import drawer_rules, drawer_view, elements, frame_contour, frame_paving, frame_rules, height_map
 from core.drawer_rules import DrawerError, Hardware, Piece
+from core.elements import Element
 from core.frame_contour import Contour, ContourError
 from core.frame_paving import Paving, PavingError
 from core.frame_rules import Frame, FrameError
@@ -195,7 +196,7 @@ def contour_of(p: Mapping) -> Contour:
         raise ParamError(e.param, e.message)
 
 
-# the parameters of the paving cells; the same names on the command line (_ become -); only the front view takes them
+# the parameters of the paving cells; the same names on the command line (_ become -)
 PAVING = ("cells", "cell_segments", "cell_randomness", "cell_outline", "fit", "rotation", "paving_seed")
 
 
@@ -216,7 +217,7 @@ def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
         raise ParamError(e.param, e.message)
 
 
-# the parameters of the height map, which is only drawn on screen: no generator takes them
+# the parameters of the height map; the same names on the command line (_ become -)
 MAP_KEYS = ("map_style", "map_order", "height_min", "height_max", "height_steps", "map_regions", "map_smoothness", "map_seed")
 
 
@@ -232,6 +233,12 @@ def height_map_of(p: Mapping) -> HeightMap:
         return height_map.plan_height_map(contour_beziers=c.beziers, seed=p["map_seed"], **_map_values(p))
     except HeightError as e:
         raise ParamError(e.param, e.message)
+
+
+def elements_of(p: Mapping) -> tuple[Element, ...]:
+    """The numbered paving elements with their heights, as the files have them; raises ParamError like frame_of.
+    Places the cells: see paving_of."""
+    return elements.give_heights(elements.number_elements(paving_of(p).cells), height_map_of(p))
 
 
 def _check_frame_art(p: Mapping) -> None:
@@ -295,7 +302,7 @@ def _frame_params() -> tuple[Param, ...]:
                   help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"))
 
 
-def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str], paving: bool = False) -> Part:
+def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str]) -> Part:
     def names(p):
         return (name(p),)
 
@@ -303,10 +310,8 @@ def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str
         opts = []
         for k in FRAME_LENGTHS:
             opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
-        for k in CONTOUR_INTS:
-            opts += ["--" + k, str(p[k])]
-        for k in PAVING if paving else ():
-            opts += ["--" + k.replace("_", "-"), "%g" % p[k] if k == "fit" else str(p[k])]
+        for k in CONTOUR_INTS + PAVING + MAP_KEYS:
+            opts += ["--" + k.replace("_", "-"), "%g" % p[k] if isinstance(p[k], float) else str(p[k])]
         return (*opts, "--out", _out(o, names(p)[0]))
 
     return Part(key, label, "framed_art", "Wall art", _frame_params(),
@@ -318,13 +323,17 @@ def _size(p: Mapping, *keys: str) -> str:
     return "x".join(fmt_mm(length_mm(p[k])) for k in keys)
 
 
+def _draws(p: Mapping) -> str:
+    """The seeds of the contour, the paving and the height map."""
+    return "%d-%d-%d" % (p["seed"], p["paving_seed"], p["map_seed"])
+
+
 PARTS: dict[str, Part] = {p.key: p for p in (
     _drawer_blocks(),
     _framed_art("framed_art_front", "Framed Art front view", "build_front_view.py",
-                lambda p: "Framed Art front %s seed %d-%d.svg" % (_size(p, "width", "height"), p["seed"], p["paving_seed"]),
-                paving=True),
+                lambda p: "Framed Art front %s seed %s.svg" % (_size(p, "width", "height"), _draws(p))),
     _framed_art("framed_art_model", "Framed Art 3D model", "build_model.py",
-                lambda p: "Framed Art %s seed %d.step" % (_size(p, "width", "height", "depth"), p["seed"])))}
+                lambda p: "Framed Art %s seed %s.step" % (_size(p, "width", "height", "depth"), _draws(p))))}
 
 
 def get_part(key: str) -> Part:

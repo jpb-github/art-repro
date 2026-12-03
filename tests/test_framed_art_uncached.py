@@ -32,7 +32,7 @@ def test_every_request_runs_the_generator_and_nothing_enters_the_cache(tmp_path)
     try:
         for r in (first, second):
             assert r.ok and not r.from_cache and r.run is not None and r.transient and not r.warning
-            assert r.entry.outputs[0].name == "Framed Art front 300x200 seed 5-0.svg" and r.entry.outputs[0].is_file()
+            assert r.entry.outputs[0].name == "Framed Art front 300x200 seed 5-0-0.svg" and r.entry.outputs[0].is_file()
         assert first.entry.outputs[0] != second.entry.outputs[0]
         assert cache.entries() == []
     finally:

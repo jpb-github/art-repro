@@ -1,24 +1,32 @@
-"""Write the 3D model of a framed art frame as a STEP file: four mitred sides with the groove, the backing in it, and on the front
-of the backing the paving contour as a flat face.
+"""Write the 3D model of a framed art frame as a STEP file: four mitred sides with the groove, the backing in it, on the front of
+the backing the paving contour as a flat face, and every paving element extruded from there towards the front by its height.
 
 Usage: python build_model.py --width 300 --height 200 --border 18 --depth 50 --backing 6 --groove 6 --rear-space 15
-       --segments 8 --coverage 50 --randomness 40 --seed 482913 --out "frame.step"
+       --segments 8 --coverage 50 --randomness 40 --seed 482913 --cells 25 --cell-segments 6 --cell-randomness 40
+       --cell-outline smooth --fit -1 --rotation 15 --paving-seed 77120 --map-style "curved cuts" --map-order "neighbours close"
+       --height-min 5 --height-max 25 --height-steps 3 --map-regions 8 --map-smoothness 30 --map-seed 9 --out "frame.step"
 
-All lengths in mm, the coverage in % of the opening; x = width, y = depth with 0 at the front, z = up. The rules are f01_rules.py
-and the paving contour f02_contour.py (exact copies of core/frame_rules.py and core/frame_contour.py); made with CadQuery. The last line printed is OK, or FAILED: <why> (exit code 1) when the
-request is impossible; nothing is written then. Exit code 2: bad command line.
+All lengths and heights in mm, the coverage in % of the opening; x = width, y = depth with 0 at the front, z = up. An element is a
+solid named after its number ("Element 07"), or a flat face when its height is 0; it may stick out in front of the frame.
+The rules are f01_rules.py, the paving contour
+f02_contour.py, its cells f03_paving.py, the height map f04_heights.py and the elements f05_elements.py (exact copies of
+core/frame_rules.py, core/frame_contour.py, core/frame_paving.py, core/height_map.py and core/elements.py); the command line is
+f06_request.py. Made with CadQuery. The last line printed is OK, or FAILED: <why> (exit code 1) when the request is
+impossible; nothing is written then. Exit code 2: bad command line.
 """
 import argparse
+import math
 import os
 import sys
 from pathlib import Path
 
-from f01_rules import PLAY, FrameError, plan_frame
-from f02_contour import ContourError, plan_contour
+from f01_rules import PLAY
+from f06_request import ERRORS, add_arguments, plan
 
-LENGTHS = ("width", "height", "border", "depth", "backing", "groove", "rear_space")
-CONTOUR_INTS = ("segments", "coverage", "randomness", "seed")
 SIDE_COLOR, BACKING_COLOR, CONTOUR_COLOR = (0.72, 0.53, 0.35), (0.87, 0.77, 0.60), (0.65, 0.28, 0.24)
+ELEMENT_COLOR = (0.90, 0.50, 0.40)
+FLAT = 0.01                       # below this height an element stays a face
+SHORT = 1e-3                      # a piece of an outline shorter than this is left out
 
 
 def build_solids(f) -> dict:
@@ -65,7 +73,33 @@ def contour_face(f, contour):
     return cq.Face.makeFromWires(cq.Wire.assembleEdges([edge]))
 
 
-def write_step(f, contour, out: Path) -> None:
+def element_shape(f, element):
+    """The element on the front face of the backing: extruded towards the front by its height, a flat face when that is 0."""
+    import cadquery as cq
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.Geom import Geom_BezierCurve
+    from OCP.gp import gp_Pnt
+    from OCP.TColgp import TColgp_Array1OfPnt
+
+    kept = [p for p in element.pieces if sum(math.dist(a, b) for a, b in zip(p, p[1:])) > SHORT]
+    edges = []
+    for i, piece in enumerate(kept):
+        piece = (kept[i - 1][-1], *piece[1:])                          # starts where the one before ends
+        points = [gp_Pnt(x, f.backing_y, f.height - y) for x, y in piece]
+        if len(points) == 2:
+            edges.append(cq.Edge(BRepBuilderAPI_MakeEdge(*points).Edge()))
+        else:
+            poles = TColgp_Array1OfPnt(1, len(points))
+            for n, point in enumerate(points):
+                poles.SetValue(n + 1, point)
+            edges.append(cq.Edge(BRepBuilderAPI_MakeEdge(Geom_BezierCurve(poles)).Edge()))
+    face = cq.Face.makeFromWires(cq.Wire.assembleEdges(edges))
+    if element.height < FLAT:
+        return face
+    return cq.Solid.extrudeLinear(face, cq.Vector(0, -element.height, 0))
+
+
+def write_step(f, contour, elements, out: Path) -> None:
     import cadquery as cq
 
     assembly = cq.Assembly(name="Framed Art")
@@ -73,6 +107,9 @@ def write_step(f, contour, out: Path) -> None:
         color = BACKING_COLOR if name == "Backing" else SIDE_COLOR
         assembly.add(cq.Workplane().add(solid), name=name, color=cq.Color(*color))
     assembly.add(cq.Workplane().add(contour_face(f, contour)), name="Paving contour", color=cq.Color(*CONTOUR_COLOR))
+    digits = max(2, len(str(len(elements))))
+    for e in elements:
+        assembly.add(cq.Workplane().add(element_shape(f, e)), name="Element %0*d" % (digits, e.number), color=cq.Color(*ELEMENT_COLOR))
     temp = out.with_name("partial_" + out.name)
     assembly.export(str(temp), exportType="STEP")
     os.replace(temp, out)
@@ -80,22 +117,16 @@ def write_step(f, contour, out: Path) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    for name in LENGTHS:
-        ap.add_argument("--" + name.replace("_", "-"), type=float, required=True, dest=name)
-    for name in CONTOUR_INTS:
-        ap.add_argument("--" + name, type=int, required=True)
-    ap.add_argument("--out", required=True)
+    add_arguments(ap)
     args = ap.parse_args(argv)
     try:
-        frame = plan_frame(**{k: getattr(args, k) for k in LENGTHS})
-        contour = plan_contour(width=frame.width, height=frame.height, opening_w=frame.opening_w, opening_h=frame.opening_h,
-                               **{k: getattr(args, k) for k in CONTOUR_INTS})
-    except (FrameError, ContourError) as e:
+        frame, contour, _, elements = plan(args)
+    except ERRORS as e:
         print("FAILED: %s" % e)
         return 1
     out = Path(args.out)
-    write_step(frame, contour, out)
-    print("wrote %s (4 sides, the backing, the paving contour of seed %d)" % (out.name, args.seed))
+    write_step(frame, contour, elements, out)
+    print("wrote %s (4 sides, the backing, the paving contour of seed %d, %d elements)" % (out.name, args.seed, len(elements)))
     print("OK")
     return 0
 

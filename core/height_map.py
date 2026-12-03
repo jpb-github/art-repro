@@ -1,5 +1,6 @@
 """The height map of the paving of the framed art: the inside of the contour divided in regions, a height level for each, smooth
-transitions. Standard library only, never imports app/; it is only drawn on screen, no generator needs it.
+transitions. Standard library only, never imports app/; generators/FramedArt/skills/framed-art-generator/scripts/f04_heights.py is
+an exact copy (a test keeps them equal).
 
 Everything is done on a grid of about POINTS points over the bounding box of the contour, in the coordinates of the front view
 (mm, y down): point (column, row) is at (x0 + (column + 0.5) step, y0 + (row + 0.5) step). A style says which region each point
@@ -17,7 +18,10 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from itertools import accumulate
 
-from core.frame_paving import _spans, flatten
+try:
+    from core.frame_paving import _spans, flatten
+except ImportError:                                  # the copy in the generator folder
+    from f03_paving import _spans, flatten
 
 STYLES = ("curved cuts", "radial", "spiral", "curved bands", "rings", "patches")
 ORDERS = ("random", "neighbours close", "ordered")

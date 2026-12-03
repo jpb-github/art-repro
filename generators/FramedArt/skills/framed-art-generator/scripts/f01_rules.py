@@ -107,8 +107,8 @@ _SVG_STYLE = {"frame": ("#CFA877", "#1F2A30", 0.5), "backing": ("#DDC598", "#1F2
               "contour": ("none", "#A5473D", 0.7), "groove": ("none", "#1F2A30", 0.25), "edge": ("none", "#8A5A2B", 0.25)}
 
 
-def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = ()) -> str:
-    """The front view as an SVG drawn at true size."""
+def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers: tuple = ()) -> str:
+    """The front view as an SVG drawn at true size; numbers: (number, (x, y) of its middle, font size) written over the drawing."""
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<svg xmlns="http://www.w3.org/2000/svg" width="%gmm" height="%gmm" viewBox="0 0 %g %g">' % (
                  f.width, f.height, f.width, f.height)]
@@ -126,5 +126,8 @@ def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = ()) -> str:
         dash = ' stroke-dasharray="2 1.5"' if s.dashed else ""
         lines.append('  <%s points="%s" fill="%s" stroke="%s" stroke-width="%g"%s/>' % (
             "polygon" if s.closed else "polyline", " ".join("%g,%g" % p for p in s.points), fill, stroke, thickness, dash))
+    for number, (x, y), size in numbers:                  # the digits are 0.72 of the font high: half of it below the middle
+        lines.append('  <text x="%.4f" y="%.4f" font-family="Arial, sans-serif" font-size="%.4f" text-anchor="middle" '
+                     'fill="#1F2A30">%d</text>' % (x, y + 0.36 * size, size, number))
     lines.append("</svg>")
     return "\n".join(lines) + "\n"

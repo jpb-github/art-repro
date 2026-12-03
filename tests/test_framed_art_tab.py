@@ -11,10 +11,12 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import settings  # noqa: E402
 from app.framed_art_tab import FramedArtTab  # noqa: E402
+from app.front_view import grey_of, number_pixels  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
 from app.save_flow import FILTERS  # noqa: E402
 from core.cache import Cache  # noqa: E402
-from core.catalogue import contour_of, height_map_of, paving_of  # noqa: E402
+from core.catalogue import contour_of, elements_of, height_map_of, paving_of  # noqa: E402
+from core.elements import Element  # noqa: E402
 from core.frame_paving import PavingStopped  # noqa: E402
 from core.jobs import JobService  # noqa: E402
 
@@ -156,7 +158,8 @@ def test_the_contour_is_painted(qapp):
     assert accent >= 2                            # the middle row crosses the accent line on both sides
 
 
-def test_the_summary_does_not_overlap_the_view_in_the_smallest_window(tmp_path, qapp):
+@pytest.mark.parametrize("cells", [False, True])
+def test_the_summary_does_not_overlap_the_view_in_the_smallest_window(tmp_path, qapp, cells):
     if qapp.platformName() == "offscreen":
         pytest.skip("text heights need real fonts: run with QT_QPA_PLATFORM=windows")
     window = MainWindow(JobService(Cache(tmp_path / "cache")))
@@ -165,6 +168,8 @@ def test_the_summary_does_not_overlap_the_view_in_the_smallest_window(tmp_path, 
         window.tabs.setCurrentWidget(tab)
         window.resize(window.minimumSize())
         window.show()
+        if cells:                                               # with cells the heights line is at its longest
+            place(tab, cells="200", height_max="100", height_steps="20")
         for _ in range(10):
             qapp.processEvents()
         assert window.height() == window.minimumHeight()
@@ -473,3 +478,134 @@ def test_the_map_is_painted_in_greys_neither_black_nor_white_inside_the_contour(
     assert greys and max(greys) - min(greys) > 80
     middle = image.pixelColor(image.width() // 2, image.height() // 2)
     assert 200 < middle.red() < 235                   # the middle of ordered rings is the highest: the light grey
+
+
+# ---- the elements ----
+
+def grab(tab):
+    """(image, at): the view as painted, and where in it a point of the frame (mm) is; the image may be finer than the widget."""
+    image = tab.view.grab().toImage()
+    scale, ox, oy = tab.view.placing()
+    fine = image.devicePixelRatio()
+    return image, lambda p: (round(fine * (ox + scale * p[0])), round(fine * (oy + scale * p[1])))
+
+
+def pixel(tab, point):
+    """The colour on screen of a point of the frame, in mm."""
+    image, at = grab(tab)
+    return image.pixelColor(*at(point))
+
+
+def beside(element):
+    """A point of the element clear of its number."""
+    return element.label[0] + 0.75 * element.room, element.label[1]
+
+
+def test_the_placed_cells_are_numbered_elements_with_their_heights(qapp):
+    tab = FramedArtTab()
+    assert tab.view.elements() == ()
+    place(tab, seed="1")
+    elements = elements_of(tab.form.params())
+    assert tab.view.elements() == elements and len(elements) == len(tab.view.cells())
+    heights = [e.height for e in elements]
+    assert heights_line(tab) == "Heights: elements %.1f to %.1f mm, 8 regions, seed %d" % (
+        min(heights), max(heights), tab.form.params()["map_seed"])
+    tab.form.set_value("cells", "12")                    # the cells go, their elements and heights with them
+    assert tab.view.elements() == () and "elements" not in heights_line(tab)
+
+
+def test_a_change_of_the_map_changes_the_element_heights_without_placing_cells(qapp, monkeypatch):
+    tab = FramedArtTab()
+    place(tab, seed="1", cells="12")
+    before = tab.view.elements()
+    calls = counting(monkeypatch)
+    numbered = []
+    monkeypatch.setattr("app.framed_art_tab.number_elements", lambda cells: numbered.append(cells))
+    for name, text in (("map_style", "Rings"), ("map_order", "Ordered"), ("height_max", "60")):
+        tab.form.set_value(name, text)
+        assert tab.view.elements() == elements_of(tab.form.params())
+    tab.form.set_value("depth", "60")
+    assert calls == [] and numbered == []
+    assert [e.number for e in tab.view.elements()] == [e.number for e in before]
+    assert [e.height for e in tab.view.elements()] != [e.height for e in before]
+
+
+def test_slow_cells_arrive_as_elements(qapp):
+    tab = FramedArtTab()
+    place(tab, seed="1", cells="8", fit="0")
+    assert tab.view.elements() == elements_of(tab.form.params()) and tab.view.elements()
+
+
+def test_the_toggle_starts_on_the_height_map_and_is_not_remembered(qapp):
+    tab = FramedArtTab()
+    assert tab.map_toggle.isChecked() and not tab.elements_toggle.isChecked() and tab.view.shade() == "map"
+    assert (tab.map_toggle.text(), tab.elements_toggle.text()) == ("Height map", "Element heights")
+    place(tab, seed="1", cells="8")
+    cells = tab.view.cells()
+    tab.elements_toggle.click()
+    assert tab.view.shade() == "elements" and tab.view.cells() == cells and tab.view.height_map() is not None
+    tab.reset_button.click()
+    assert tab.view.shade() == "elements"
+    assert FramedArtTab().view.shade() == "map"
+    tab.map_toggle.click()
+    assert tab.view.shade() == "map"
+
+
+def test_element_heights_fill_each_element_with_the_grey_of_its_height(qapp):
+    tab = FramedArtTab()
+    tab.resize(1100, 700)
+    place(tab, seed="1", cells="6", cell_randomness="0", map_style="Radial", map_order="Ordered", map_smoothness="0")
+    tab.elements_toggle.click()
+    m, elements = tab.view.height_map(), tab.view.elements()
+    greys = set()
+    for e in elements:
+        c = pixel(tab, beside(e))
+        assert c.red() == c.green() == c.blue(), (e.number, c.getRgb())
+        assert abs(c.red() - grey_of(m, e.height)) <= 1
+        greys.add(c.red())
+    assert len(greys) > 2
+    assert grey_of(m, m.levels[0]) == 98 and grey_of(m, m.levels[-1]) == 218
+
+
+def test_element_heights_without_cells_fill_nothing(qapp):
+    tab = FramedArtTab()
+    tab.resize(1100, 700)
+    tab.form.set_value("seed", 1)
+    middle = (150, 100)
+    assert pixel(tab, middle).red() == pixel(tab, middle).blue()            # the map: a grey
+    tab.elements_toggle.click()
+    assert pixel(tab, middle).name().upper() == "#DDC598"                   # the bare backing
+
+
+def test_the_map_stays_under_the_cells_in_height_map_mode(qapp):
+    tab = FramedArtTab()
+    tab.resize(1100, 700)
+    place(tab, seed="1", cells="6", cell_randomness="0", map_smoothness="100")
+    m = tab.view.height_map()
+    for e in tab.view.elements():
+        point = beside(e)
+        height = m.height_at(*point)
+        if height is not None:
+            assert abs(pixel(tab, point).red() - grey_of(m, height)) <= 4
+
+
+@pytest.mark.parametrize("room, scale, pixels", [(10.0, 4.0, 14), (2.9, 2.0, 12), (2.5, 1.0, 0), (1.0, 0.5, 0)])
+def test_a_number_too_small_to_read_is_left_out_on_screen(room, scale, pixels):
+    element = Element(7, (), 1.0, (0, 0), (0, 0), room, 5.0)
+    assert number_pixels(element, scale) == pixels
+
+
+@pytest.mark.parametrize("shade", ["map_toggle", "elements_toggle"])
+def test_the_numbers_are_written_in_the_elements_on_screen(qapp, shade):
+    if qapp.platformName() == "offscreen":
+        pytest.skip("text needs real fonts: run with QT_QPA_PLATFORM=windows")
+    tab = FramedArtTab()
+    tab.resize(1100, 700)
+    place(tab, seed="1", cells="6", cell_randomness="0")
+    getattr(tab, shade).click()
+    image, at = grab(tab)
+    for e in tab.view.elements():
+        x, y = at(e.label)
+        around = [image.pixelColor(x + i, y + j).red() for i in range(-5, 6) for j in range(-5, 6)]
+        assert max(around) - min(around) > 60, e.number                     # ink on a light grey, white on a dark one
+
