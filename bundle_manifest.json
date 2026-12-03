@@ -1,7 +1,8 @@
 {
  "generators/DrawerBlocks/skills/drawer-blocks-generator/scripts/build_cutlist.py": "6f891969c37ddfe9aff43d605201220024992d6791d6a31eaaf47d58e9013d63",
  "generators/DrawerBlocks/skills/drawer-blocks-generator/scripts/d02_rules.py": "ceae2033f22ffa5212cdaab014b14f2c0e18598fb2158e74e00f64dea70554bf",
- "generators/FramedArt/skills/framed-art-generator/scripts/build_front_view.py": "2d312326ee75a6ae3ebcab22eb092966365ff554326f5c27462bf89068416d11",
- "generators/FramedArt/skills/framed-art-generator/scripts/build_model.py": "62a476a878b0eed456b65ce859778577018511d9b87c33e2c967411c2d19b4fe",
- "generators/FramedArt/skills/framed-art-generator/scripts/f01_rules.py": "e4a22855f0acd4e96b13a2f496d565f67ceacc74f8f5ddf788fe6f4615f0114e"
+ "generators/FramedArt/skills/framed-art-generator/scripts/build_front_view.py": "75aee3448c987f4a4545d9616c9e742be363fd75a60643871e74895cefde7ee1",
+ "generators/FramedArt/skills/framed-art-generator/scripts/build_model.py": "32b52a07d0d631c7c4fd6375ce0fd4ab76fa94be6f348460d4c126198a1a19b4",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f01_rules.py": "6c489b745b41353d5d926f2d8432699d25ab6023417c7045e2322fba5cf00fca",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f02_contour.py": "1d88e07574ff174531025819e39ce17200ded633301a7ade6f67f6b4520f6057"
 }

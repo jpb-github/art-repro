@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import drawer_rules, drawer_view, frame_rules
+from core import drawer_rules, drawer_view, frame_contour, frame_rules
 from core.drawer_rules import DrawerError, Hardware, Piece
+from core.frame_contour import Contour, ContourError
 from core.frame_rules import Frame, FrameError
 from core.params import Param, ParamError, fmt_mm, length_mm, normalise_values
 
@@ -30,6 +31,7 @@ class Part:
     params: tuple[Param, ...]
     script: str | None
     seed: str | None = None      # a fixed part: the name of a bundled file (seed/) that is served as it is
+    cached: bool = True          # False: every request runs the generator, nothing is looked up or stored
     _seed: Callable[[Mapping], str | None] | None = field(default=None, repr=False, compare=False)   # same, chosen by the parameters
     _names: Callable[[Mapping], tuple[str, ...]] = field(default=lambda p: (), repr=False, compare=False)
     _args: Callable[[Mapping, Path], tuple[str, ...]] = field(default=lambda p, o: (), repr=False, compare=False)
@@ -176,6 +178,21 @@ def frame_of(p: Mapping) -> Frame:
         raise ParamError(e.param, e.message)
 
 
+# the parameters of the paving contour, whole numbers; the same names on the command line
+CONTOUR_INTS = ("segments", "coverage", "randomness", "seed")
+SEEDS = 1_000_000           # seeds are 0 to SEEDS - 1
+
+
+def contour_of(p: Mapping) -> Contour:
+    """The paving contour of the (normalised) parameters of a framed art part; raises ParamError like frame_of."""
+    f = frame_of(p)
+    try:
+        return frame_contour.plan_contour(width=f.width, height=f.height, opening_w=f.opening_w, opening_h=f.opening_h,
+                                          **{k: p[k] for k in CONTOUR_INTS})
+    except ContourError as e:
+        raise ParamError(e.param, e.message)
+
+
 def _frame_params() -> tuple[Param, ...]:
     def length(name, label, default, lo, hi, help, row, short):
         return Param(name, label, "length", default, min=lo, max=hi, help=help, row=row, short=short)
@@ -186,7 +203,15 @@ def _frame_params() -> tuple[Param, ...]:
             length("backing", "Backing thickness", "6mm", 1, 30, "thickness of the backing panel", "Backing", "Thick"),
             length("groove", "Groove depth", "6mm", 1, 50, "depth of the groove in the sides that holds the backing", "Backing", "Groove"),
             length("rear_space", "Space behind", "15mm", 0, 400,
-                   "from the back edge of the sides to the back of the backing, for the electronics", "Behind", "Space"))
+                   "from the back edge of the sides to the back of the backing, for the electronics", "Behind", "Space"),
+            Param("segments", "Segments", "int", 8, min=5, max=24, help="segments of the spline of the paving contour",
+                  row="Paving", short="Segments"),
+            Param("coverage", "Coverage %", "int", 50, min=10, max=75,
+                  help="area inside the contour, in % of the visible opening", row="Paving", short="Cover %"),
+            Param("randomness", "Randomness", "int", 40, min=0, max=100,
+                  help="0: near an ellipse; 100: strongly uneven, with concave segments", row="Shape", short="Random"),
+            Param("seed", "Seed", "int", 0, min=0, max=SEEDS - 1,
+                  help="the number of the random draw: type an old one to get its shape back", row="Shape", short="Seed"))
 
 
 def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str]) -> Part:
@@ -197,10 +222,13 @@ def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str
         opts = []
         for k in FRAME_LENGTHS:
             opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
+        for k in CONTOUR_INTS:
+            opts += ["--" + k, str(p[k])]
         return (*opts, "--out", _out(o, names(p)[0]))
 
     return Part(key, label, "framed_art", "Wall art", _frame_params(),
-                "FramedArt/skills/framed-art-generator/scripts/" + script, _names=names, _args=args, _check=frame_of)
+                "FramedArt/skills/framed-art-generator/scripts/" + script, cached=False, _names=names, _args=args,
+                _check=contour_of)
 
 
 def _size(p: Mapping, *keys: str) -> str:
@@ -210,9 +238,9 @@ def _size(p: Mapping, *keys: str) -> str:
 PARTS: dict[str, Part] = {p.key: p for p in (
     _drawer_blocks(),
     _framed_art("framed_art_front", "Framed Art front view", "build_front_view.py",
-                lambda p: "Framed Art front %s.svg" % _size(p, "width", "height")),
+                lambda p: "Framed Art front %s seed %d.svg" % (_size(p, "width", "height"), p["seed"])),
     _framed_art("framed_art_model", "Framed Art 3D model", "build_model.py",
-                lambda p: "Framed Art %s.step" % _size(p, "width", "height", "depth")))}
+                lambda p: "Framed Art %s seed %d.step" % (_size(p, "width", "height", "depth"), p["seed"])))}
 
 
 def get_part(key: str) -> Part:

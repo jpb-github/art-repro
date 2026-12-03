@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from core.catalogue import get_part
+from core.catalogue import contour_of, get_part
 
 cq = pytest.importorskip("cadquery")
 
@@ -21,6 +21,16 @@ def build(tmp_path, raw):
     r = subprocess.run([sys.executable, str(SCRIPT), *inv.args], capture_output=True, text=True, cwd=tmp_path)
     assert r.returncode == 0 and r.stdout.strip().splitlines()[-1] == "OK", r.stdout + r.stderr
     return tmp_path / inv.outputs[0]
+
+
+def exact_area(face):
+    """Face.Area() integrates coarsely (0.1 % off on a long B-spline edge): ask OpenCascade for a precise integration."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(face.wrapped, props, 1e-9)
+    return props.Mass()
 
 
 def box(solid):
@@ -53,3 +63,26 @@ def test_a_failed_request_is_reported_and_writes_nothing(tmp_path):
     r = subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, cwd=tmp_path)
     assert r.returncode == 1 and r.stdout.strip().splitlines()[-1].startswith("FAILED: rear_space")
     assert not list(tmp_path.glob("*.step"))
+
+
+@pytest.mark.parametrize("raw", [{"seed": "7"}, {"seed": "3", "segments": "5", "randomness": "100", "coverage": "75"},
+                                 {"seed": "11", "segments": "24", "randomness": "100"},
+                                 {"seed": "5", "width": "3000", "height": "50", "coverage": "75"}])
+def test_the_paving_contour_is_a_face_on_the_front_of_the_backing(tmp_path, raw):
+    params = PART.normalise(raw)
+    c = contour_of(params)
+    path = build(tmp_path, raw)
+    assert "'Paving contour'" in path.read_text(encoding="utf-8", errors="replace")
+    imported = cq.importers.importStep(str(path))
+    shapes = cq.Compound.makeCompound(imported.vals())
+    assert len(shapes.Solids()) == 5 and all(s.isValid() for s in shapes.Solids())
+    height = float(params["height"].removesuffix("mm"))
+    found = [f for f in shapes.Faces() if abs(exact_area(f) - c.area) < 1e-6 * c.area]
+    assert len(found) == 1 and found[0].isValid() and len(found[0].Edges()) == 1
+    b = found[0].BoundingBox()
+    assert (b.ymin, b.ymax) == (pytest.approx(29, abs=1e-4), pytest.approx(29, abs=1e-4))
+    # the face is the same curve as the front view: its points on the Bezier ends lie on the edge
+    edge = found[0].Edges()[0]
+    for bezier in c.beziers:
+        x, y = bezier[0]
+        assert edge.distance(cq.Vertex.makeVertex(x, 29, height - y)) < 1e-3

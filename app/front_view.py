@@ -1,9 +1,9 @@
 """The framed art seen from the front: a widget that paints the shapes of core.frame_rules.front_view (the same as the SVG)."""
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-from app.theme import INK, LINE, MUTED
+from app.theme import ACCENT, INK, LINE, MUTED
 from core.frame_rules import Frame, front_view
 
 FILLS = {"frame": "#CFA877", "backing": "#DDC598"}
@@ -17,20 +17,25 @@ class FrontView(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("frontView")
-        self.setMinimumSize(280, 200)
+        self.setMinimumSize(280, 160)
         self._frame: Frame | None = None
+        self._beziers: tuple = ()
         self._message = ""
 
-    def set_frame(self, frame: Frame) -> None:
-        self._frame, self._message = frame, ""
+    def set_frame(self, frame: Frame, beziers: tuple = ()) -> None:
+        """The frame and the Bezier segments of the paving contour."""
+        self._frame, self._beziers, self._message = frame, beziers, ""
         self.update()
 
     def set_message(self, text: str) -> None:
-        self._frame, self._message = None, text
+        self._frame, self._beziers, self._message = None, (), text
         self.update()
 
     def has_view(self) -> bool:
         return self._frame is not None
+
+    def beziers(self) -> tuple:
+        return self._beziers
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
@@ -45,8 +50,16 @@ class FrontView(QWidget):
             return
         scale = min((self.width() - 2 * MARGIN) / f.width, (self.height() - 2 * MARGIN) / f.height)
         ox, oy = (self.width() - scale * f.width) / 2, (self.height() - scale * f.height) / 2
-        for s in front_view(f):
+        for s in front_view(f, self._beziers):
             points = QPolygonF([QPointF(ox + scale * x, oy + scale * y) for x, y in s.points])
+            if s.kind == "contour":
+                path = QPainterPath(points[0])
+                for i in range(1, len(s.points), 3):
+                    path.cubicTo(points[i], points[i + 1], points[i + 2])
+                p.setPen(QPen(QColor(ACCENT), 2.0))
+                p.setBrush(Qt.NoBrush)
+                p.drawPath(path)
+                continue
             pen = QPen(QColor(HIDDEN.get(s.kind, INK)), 1.0)
             if s.dashed:
                 pen.setDashPattern([6, 4])

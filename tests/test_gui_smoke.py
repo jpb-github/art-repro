@@ -55,7 +55,7 @@ def test_generate_save_then_cache_hit(tmp_path, qapp):
         w.close()
 
 
-def test_framed_art_saves_the_svg_and_the_step_then_hits_the_cache(tmp_path, qapp):
+def test_framed_art_saves_the_svg_and_the_step_and_generates_every_time(tmp_path, qapp):
     targets = [tmp_path / "front.svg", tmp_path / "frame.step", tmp_path / "again.step"]
     failures, save_errors = [], []
     w = MainWindow(JobService(Cache(tmp_path / "cache")), report_failure=lambda *a: failures.append(a),
@@ -81,7 +81,8 @@ def test_framed_art_saves_the_svg_and_the_step_then_hits_the_cache(tmp_path, qap
         run(tab.model_button)
         assert not w.last_result.from_cache and (tmp_path / "frame.step").read_text(errors="replace").startswith("ISO-10303-21")
         run(tab.model_button)
-        assert w.last_result.from_cache and (tmp_path / "again.step").stat().st_size > 0
+        assert not w.last_result.from_cache and (tmp_path / "again.step").stat().st_size > 0
+        assert w.service.cache.entries() == []
     finally:
         w.controller.cancel()
         w.controller.wait(30)

@@ -61,6 +61,15 @@ def test_the_svg_is_at_true_size_and_has_no_text():
     assert sum(1 for e in root if e.get("stroke-dasharray")) == 2
 
 
+def test_a_contour_is_drawn_over_the_backing_under_the_hidden_lines():
+    beziers = (((100, 100), (110, 90), (120, 90), (130, 100)), ((130, 100), (120, 110), (110, 110), (100, 100)))
+    shapes = front_view(frame(), beziers)
+    assert [s.kind for s in shapes][-3:] == ["contour", "groove", "edge"]
+    assert shapes[-3].points == ((100, 100), (110, 90), (120, 90), (130, 100), (120, 110), (110, 110), (100, 100))
+    root = ET.fromstring(svg_text(frame(), beziers))
+    assert root.find("{http://www.w3.org/2000/svg}path").get("stroke") == "#A5473D"
+
+
 @pytest.mark.parametrize("name", sorted(DEFAULTS))
 def test_a_size_that_is_not_finite_is_refused(name):
     with pytest.raises(FrameError) as e:

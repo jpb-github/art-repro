@@ -1,10 +1,11 @@
-"""Write the 3D model of a framed art frame as a STEP file: four mitred sides with the groove, and the backing in it.
+"""Write the 3D model of a framed art frame as a STEP file: four mitred sides with the groove, the backing in it, and on the front
+of the backing the paving contour as a flat face.
 
 Usage: python build_model.py --width 300 --height 200 --border 18 --depth 50 --backing 6 --groove 6 --rear-space 15
-       --out "frame.step"
+       --segments 8 --coverage 50 --randomness 40 --seed 482913 --out "frame.step"
 
-All lengths in mm; x = width, y = depth with 0 at the front, z = up. The rules are f01_rules.py (an exact copy of
-core/frame_rules.py); the solids are made with CadQuery. The last line printed is OK, or FAILED: <why> (exit code 1) when the
+All lengths in mm, the coverage in % of the opening; x = width, y = depth with 0 at the front, z = up. The rules are f01_rules.py
+and the paving contour f02_contour.py (exact copies of core/frame_rules.py and core/frame_contour.py); made with CadQuery. The last line printed is OK, or FAILED: <why> (exit code 1) when the
 request is impossible; nothing is written then. Exit code 2: bad command line.
 """
 import argparse
@@ -13,9 +14,11 @@ import sys
 from pathlib import Path
 
 from f01_rules import PLAY, FrameError, plan_frame
+from f02_contour import ContourError, plan_contour
 
 LENGTHS = ("width", "height", "border", "depth", "backing", "groove", "rear_space")
-SIDE_COLOR, BACKING_COLOR = (0.72, 0.53, 0.35), (0.87, 0.77, 0.60)
+CONTOUR_INTS = ("segments", "coverage", "randomness", "seed")
+SIDE_COLOR, BACKING_COLOR, CONTOUR_COLOR = (0.72, 0.53, 0.35), (0.87, 0.77, 0.60), (0.65, 0.28, 0.24)
 
 
 def build_solids(f) -> dict:
@@ -41,13 +44,35 @@ def build_solids(f) -> dict:
     return solids
 
 
-def write_step(f, out: Path) -> None:
+def contour_face(f, contour):
+    """The flat face inside the paving contour, on the front face of the backing: a periodic B-spline, the same curve as the view."""
+    import cadquery as cq
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.Geom import Geom_BSplineCurve
+    from OCP.gp import gp_Pnt
+    from OCP.TColgp import TColgp_Array1OfPnt
+    from OCP.TColStd import TColStd_Array1OfInteger, TColStd_Array1OfReal
+
+    n = len(contour.points)
+    poles = TColgp_Array1OfPnt(1, n)
+    for i, (x, y) in enumerate(contour.points):                        # y of the view points down, z of the model up
+        poles.SetValue(i + 1, gp_Pnt(x, f.backing_y, f.height - y))
+    knots, mults = TColStd_Array1OfReal(1, n + 1), TColStd_Array1OfInteger(1, n + 1)
+    for i in range(n + 1):
+        knots.SetValue(i + 1, i)
+        mults.SetValue(i + 1, 1)
+    edge = cq.Edge(BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(poles, knots, mults, 3, True)).Edge())
+    return cq.Face.makeFromWires(cq.Wire.assembleEdges([edge]))
+
+
+def write_step(f, contour, out: Path) -> None:
     import cadquery as cq
 
     assembly = cq.Assembly(name="Framed Art")
     for name, solid in build_solids(f).items():
         color = BACKING_COLOR if name == "Backing" else SIDE_COLOR
         assembly.add(cq.Workplane().add(solid), name=name, color=cq.Color(*color))
+    assembly.add(cq.Workplane().add(contour_face(f, contour)), name="Paving contour", color=cq.Color(*CONTOUR_COLOR))
     temp = out.with_name("partial_" + out.name)
     assembly.export(str(temp), exportType="STEP")
     os.replace(temp, out)
@@ -57,16 +82,20 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in LENGTHS:
         ap.add_argument("--" + name.replace("_", "-"), type=float, required=True, dest=name)
+    for name in CONTOUR_INTS:
+        ap.add_argument("--" + name, type=int, required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     try:
         frame = plan_frame(**{k: getattr(args, k) for k in LENGTHS})
-    except FrameError as e:
+        contour = plan_contour(width=frame.width, height=frame.height, opening_w=frame.opening_w, opening_h=frame.opening_h,
+                               **{k: getattr(args, k) for k in CONTOUR_INTS})
+    except (FrameError, ContourError) as e:
         print("FAILED: %s" % e)
         return 1
     out = Path(args.out)
-    write_step(frame, out)
-    print("wrote %s (4 sides and the backing)" % out.name)
+    write_step(frame, contour, out)
+    print("wrote %s (4 sides, the backing, the paving contour of seed %d)" % (out.name, args.seed))
     print("OK")
     return 0
 

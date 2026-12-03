@@ -411,5 +411,7 @@ class MainWindow(QMainWindow):
         if self.controller.is_running():
             self.controller.cancel()
             self.controller.wait(30)
+        if self.last_result is not None:
+            self.last_result.cleanup()          # the temp folder of a result that is not cached
         self._wait_cursor.set(False)
         super().closeEvent(event)

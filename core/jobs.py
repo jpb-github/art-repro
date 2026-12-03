@@ -148,7 +148,19 @@ class JobService:
             params = part.normalise(raw)
         except ParamError as e:
             return done(ok=False, status="invalid", entry=None, from_cache=False, run=None, error=str(e.message), param=e.param)
+        def transient(run, warning=""):
+            """The result of a run that stays in its temp folder (JobResult.cleanup removes it)."""
+            entry = Entry("", part.key, dict(params), run.outputs, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                          run.elapsed, run.tail(1), "", 0)
+            return done(ok=True, status="ok", entry=entry, from_cache=False, run=run, transient=True, warning=warning)
+
         try:
+            if not part.cached:
+                run = run_part(part, params, self.generators_dir, python=self.python, cancel=cancel, timeout=timeout,
+                               on_line=on_line)
+                if not run.ok:
+                    return done(ok=False, status=run.status, entry=None, from_cache=False, run=run, error=run.error)
+                return transient(run)
             hit = self.cache.lookup(part, params)
             if hit is not None:
                 return done(ok=True, status="ok", entry=hit, from_cache=True, run=None)
@@ -165,10 +177,7 @@ class JobService:
                 try:
                     entry = self.cache.store(part, params, run)
                 except CacheError as e:
-                    entry = Entry("", part.key, dict(params), run.outputs, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                  run.elapsed, run.tail(1), self.cache.generator, 0)
-                    return done(ok=True, status="ok", entry=entry, from_cache=False, run=run, transient=True,
-                                warning="%s; the model was generated but not cached" % e)
+                    return transient(run, "%s; the model was generated but not cached" % e)
                 run.cleanup()
                 return done(ok=True, status="ok", entry=entry, from_cache=False, run=run)
         except CacheError as e:
