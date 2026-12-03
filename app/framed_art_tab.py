@@ -1,5 +1,5 @@
 """The Framed Art tab: the form of the wooden frame, its backing, the paving contour, its cells and their heights (generated from
-the catalogue) on the left; on the right the front view, always following the form, and the backing size, the space in front of and
+the catalogue, in collapsible groups whose open state is remembered) on the left; on the right the front view, always following the form, and the backing size, the space in front of and
 behind it, the seed of the contour, the area it covers, the number of cells and the heights. "2D view" saves that view as an SVG with
 the elements numbered, "3D model" saves a STEP file of the frame with every element extruded to its height.
 
@@ -73,6 +73,9 @@ class FramedArtTab(QWidget):
         self.paving_job = PavingJob(_placed, self)
         self.form = ParamForm(self._front)
         self.form.restore(settings.load_form("framed_art"))
+        opened = settings.load_open("framed_art")
+        if opened is not None:
+            self.form.set_open_sections(opened)
         for name in SEED_FIELDS:                                        # a new shape and paving at each launch
             self.form.set_value(name, random.randrange(SEEDS))
         self._own_seed = self._seed_text("paving_seed")                 # the paving seed as the tab left it
@@ -157,6 +160,7 @@ class FramedArtTab(QWidget):
         self.form.validity_changed.connect(self._update_buttons)
         self.form.changed.connect(self._update_view)
         self.form.changed.connect(self._remember)
+        self.form.sections_toggled.connect(lambda: settings.remember_open("framed_art", self.form.open_sections()))
         self.front_button.clicked.connect(lambda: self._emit(self._front))
         self.model_button.clicked.connect(lambda: self._emit(self._model))
         self.reset_button.clicked.connect(self._reset)

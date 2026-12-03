@@ -35,6 +35,7 @@ class Part:
     script: str | None
     seed: str | None = None      # a fixed part: the name of a bundled file (seed/) that is served as it is
     cached: bool = True          # False: every request runs the generator, nothing is looked up or stored
+    sections: tuple = ()         # (title, names of its parameters): the collapsible groups of the form, in the order of params
     _seed: Callable[[Mapping], str | None] | None = field(default=None, repr=False, compare=False)   # same, chosen by the parameters
     _names: Callable[[Mapping], tuple[str, ...]] = field(default=lambda p: (), repr=False, compare=False)
     _args: Callable[[Mapping, Path], tuple[str, ...]] = field(default=lambda p, o: (), repr=False, compare=False)
@@ -262,9 +263,9 @@ def _frame_params() -> tuple[Param, ...]:
             length("rear_space", "Space behind", "15mm", 0, 400,
                    "from the back edge of the sides to the back of the backing, for the electronics", "Behind", "Space"),
             Param("segments", "Segments", "int", 8, min=5, max=24, help="segments of the spline of the paving contour",
-                  row="Paving", short="Segments"),
+                  row="Curve", short="Segments"),
             Param("coverage", "Coverage %", "int", 50, min=10, max=75,
-                  help="area inside the contour, in % of the visible opening", row="Paving", short="Cover %"),
+                  help="area inside the contour, in % of the visible opening", row="Curve", short="Cover %"),
             Param("randomness", "Randomness", "int", 40, min=0, max=100,
                   help="0: near an ellipse; 100: strongly uneven, with concave segments", row="Shape", short="Random"),
             Param("seed", "Seed", "int", 0, min=0, max=SEEDS - 1,
@@ -302,6 +303,11 @@ def _frame_params() -> tuple[Param, ...]:
                   help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"))
 
 
+# the groups of the form of the framed art; the last three have no settings yet
+FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
+                  ("Element top shapes", ()), ("Vertical curves", ()), ("Colors", ()))
+
+
 def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str]) -> Part:
     def names(p):
         return (name(p),)
@@ -315,8 +321,8 @@ def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str
         return (*opts, "--out", _out(o, names(p)[0]))
 
     return Part(key, label, "framed_art", "Wall art", _frame_params(),
-                "FramedArt/skills/framed-art-generator/scripts/" + script, cached=False, _names=names, _args=args,
-                _check=_check_frame_art)
+                "FramedArt/skills/framed-art-generator/scripts/" + script, cached=False, sections=FRAME_SECTIONS,
+                _names=names, _args=args, _check=_check_frame_art)
 
 
 def _size(p: Mapping, *keys: str) -> str:

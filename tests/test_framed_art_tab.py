@@ -89,6 +89,10 @@ def test_the_whole_form_is_visible_in_the_smallest_window(tmp_path, qapp):
         window.show()
         for _ in range(10):
             qapp.processEvents()
+        form = window.framed_art_tab.form
+        form.set_open_sections(form.sections())
+        for _ in range(10):
+            qapp.processEvents()
         area = window.framed_art_tab.form_area
         assert window.width() == window.minimumWidth()
         assert area.viewport().width() >= window.framed_art_tab.form.minimumSizeHint().width()

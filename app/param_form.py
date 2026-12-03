@@ -5,13 +5,14 @@ cache's (the form invents none). Errors show under the line of the field that th
 `row` are on one line: the title of the row on the left, then a short label (a letter such as W, H, D, or a short word) and a narrow
 field for each, and one "mm" at the end when they are lengths; a typed unit (76cm, 3in) is still understood. A parameter without a
 row has its own line; its length is a text box plus a mm / cm / in combo (the form value is the text with the unit added).
-Used by the tabs of the parts.
+A part with `sections` has its lines in collapsible groups: the first one is open at first, a click on a title opens or closes its
+group, and a field that becomes invalid opens its group. Used by the tabs of the parts.
 """
 import re
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSizePolicy,
-                               QVBoxLayout, QWidget)
+                               QToolButton, QVBoxLayout, QWidget)
 
 from app.theme import set_invalid
 from core.catalogue import Part
@@ -82,6 +83,7 @@ class LengthField(QWidget):
 class ParamForm(QWidget):
     changed = Signal()
     validity_changed = Signal(bool)
+    sections_toggled = Signal()                  # the user opened or closed a group
 
     def __init__(self, part: Part, parent: QWidget | None = None):
         super().__init__(parent)
@@ -96,31 +98,105 @@ class ParamForm(QWidget):
         self.summary_label = QLabel()
         self.summary_label.setObjectName("formSummary")
         self.summary_label.setWordWrap(True)
-        form = QFormLayout()
-        form.setHorizontalSpacing(20)
-        form.setVerticalSpacing(6)
-        form.setLabelAlignment(Qt.AlignLeft | Qt.AlignTop)
-        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
-        form.setContentsMargins(0, 0, 0, 0)
         self._lines: list[tuple[str, list[Param]]] = []
         for p in part.params:                                   # consecutive parameters with the same row share a line
             if p.row and self._lines and self._lines[-1][0] == p.row:
                 self._lines[-1][1].append(p)
             else:
                 self._lines.append((p.row or p.label, [p]))
-        self._form = form
+        self._places: dict[int, tuple[QFormLayout, int]] = {}    # line -> its form and row in it
         self._line_shown: dict[str, bool] = {}
-        for title, params in self._lines:
+        self._sections: dict[str, tuple[QToolButton, QWidget, QLabel | None]] = {}
+        self._section_of: dict[str, str] = {}                    # parameter -> title of its group
+        if part.sections:
+            groups = QVBoxLayout()
+            groups.setSpacing(4)
+            for title, names in part.sections:
+                lines = [i for i, (_, params) in enumerate(self._lines) if params[0].name in names]
+                groups.addWidget(self._section(title, lines))
+                self._section_of.update(dict.fromkeys(names, title))
+            layout.addLayout(groups)
+            self.set_open(part.sections[0][0], True)
+        else:
+            layout.addLayout(self._form_of(range(len(self._lines))))
+        layout.addWidget(self.summary_label)
+        layout.addStretch(1)
+        self._valid = True
+        self._revalidate(emit=False)
+
+    def _form_of(self, lines) -> QFormLayout:
+        """The lines with these numbers, titles on the left."""
+        form = QFormLayout()
+        form.setHorizontalSpacing(20)
+        form.setVerticalSpacing(6)
+        form.setLabelAlignment(Qt.AlignLeft | Qt.AlignTop)
+        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        form.setContentsMargins(0, 0, 0, 0)
+        for row, i in enumerate(lines):
+            title, params = self._lines[i]
             label = QLabel(title)
             label.setObjectName("fieldLabel")
             label.setMinimumWidth(115)
             label.setContentsMargins(0, 6, 0, 0)       # lines up with the text of the field beside it
             form.addRow(label, self._line(params))
-        layout.addLayout(form)
-        layout.addWidget(self.summary_label)
-        layout.addStretch(1)
-        self._valid = True
-        self._revalidate(emit=False)
+            self._places[i] = (form, row)
+        return form
+
+    def _section(self, title: str, lines: list[int]) -> QWidget:
+        """A group: its title as a button, and under it its lines (or a note when it has none), closed."""
+        button = QToolButton()
+        button.setObjectName("sectionToggle")
+        button.setText(title)
+        button.setCheckable(True)
+        button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        button.setArrowType(Qt.RightArrow)
+        button.setCursor(Qt.PointingHandCursor)
+        body = QWidget()
+        inside = QVBoxLayout(body)
+        inside.setContentsMargins(18, 2, 0, 8)
+        note = None
+        if lines:
+            inside.addLayout(self._form_of(lines))
+        else:
+            note = QLabel("No settings yet.")
+            note.setObjectName("fieldLabel")
+            inside.addWidget(note)
+        body.setVisible(False)
+        button.toggled.connect(lambda on: (body.setVisible(on), button.setArrowType(Qt.DownArrow if on else Qt.RightArrow)))
+        button.clicked.connect(lambda _on: self.sections_toggled.emit())
+        group = QWidget()
+        box = QVBoxLayout(group)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(2)
+        box.addWidget(button, 0, Qt.AlignLeft)
+        box.addWidget(body)
+        self._sections[title] = (button, body, note)
+        return group
+
+    def sections(self) -> list[str]:
+        """The titles of the groups ([] for a form without groups)."""
+        return list(self._sections)
+
+    def section_button(self, title: str) -> QToolButton:
+        return self._sections[title][0]
+
+    def section_note(self, title: str) -> QLabel | None:
+        """What a group without settings shows."""
+        return self._sections[title][2]
+
+    def is_open(self, title: str) -> bool:
+        return self._sections[title][0].isChecked()
+
+    def set_open(self, title: str, on: bool) -> None:
+        self._sections[title][0].setChecked(on)
+
+    def open_sections(self) -> list[str]:
+        return [title for title in self._sections if self.is_open(title)]
+
+    def set_open_sections(self, titles) -> None:
+        """Open these groups and close the others; a title this form does not have is ignored."""
+        for title in self._sections:
+            self.set_open(title, title in titles)
 
     def lines(self) -> list[tuple[str, list[str]]]:
         """The lines of the form: the title and the names of the parameters on it."""
@@ -132,10 +208,11 @@ class ParamForm(QWidget):
 
     def _update_lines(self) -> None:
         values = {p.name: self._widgets[p.name].isChecked() for p in self.part.params if p.kind == "bool" and not p.when}
-        for row, (title, params) in enumerate(self._lines):
+        for i, (title, params) in enumerate(self._lines):
             shown = applies(params[0], values)
             self._line_shown[title] = shown
-            self._form.setRowVisible(row, shown)
+            form, row = self._places[i]
+            form.setRowVisible(row, shown)
 
     def error_label(self, name: str) -> QLabel:
         return self._error_labels[name]
@@ -279,6 +356,7 @@ class ParamForm(QWidget):
 
     def _revalidate(self, *_args, emit: bool = True) -> None:
         self._update_lines()
+        before = set(self._errors)
         self._errors, self._summary = {}, ""
         try:
             self.part.normalise(self.raw())
@@ -286,6 +364,8 @@ class ParamForm(QWidget):
             self._errors[e.param] = e.message
             label = next((p.label for p in self.part.params if p.name == e.param), e.param)
             self._summary = "%s: %s" % (label, e.message)
+            if e.param not in before and e.param in self._section_of:
+                self.set_open(self._section_of[e.param], True)
         for name, lab in self._error_labels.items():
             lab.setText(self._errors.get(name, ""))
             lab.setVisible(name in self._errors)
