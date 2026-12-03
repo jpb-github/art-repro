@@ -8,11 +8,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import drawer_rules, drawer_view, frame_contour, frame_paving, frame_rules
+from core import drawer_rules, drawer_view, frame_contour, frame_paving, frame_rules, height_map
 from core.drawer_rules import DrawerError, Hardware, Piece
 from core.frame_contour import Contour, ContourError
 from core.frame_paving import Paving, PavingError
 from core.frame_rules import Frame, FrameError
+from core.height_map import HeightError, HeightMap
 from core.params import Param, ParamError, fmt_mm, length_mm, normalise_values
 
 
@@ -198,6 +199,10 @@ def contour_of(p: Mapping) -> Contour:
 PAVING = ("cells", "cell_segments", "cell_randomness", "cell_outline", "fit", "rotation", "paving_seed")
 
 
+# the parameters that decide the cells: the opening and its place, the contour and the cells themselves
+CELL_KEYS = ("width", "height", "border") + CONTOUR_INTS + PAVING
+
+
 def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
     """The cells inside the contour of the (normalised) parameters of a framed art part; raises ParamError like frame_of.
     Takes many seconds for loose cells, so it is not part of the validation of the form; stop: see frame_paving.plan_paving."""
@@ -211,11 +216,30 @@ def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
         raise ParamError(e.param, e.message)
 
 
+# the parameters of the height map, which is only drawn on screen: no generator takes them
+MAP_KEYS = ("map_style", "map_order", "height_min", "height_max", "height_steps", "map_regions", "map_smoothness", "map_seed")
+
+
+def _map_values(p: Mapping) -> dict:
+    return dict(style=p["map_style"], order=p["map_order"], height_min=p["height_min"], height_max=p["height_max"],
+                steps=p["height_steps"], regions=p["map_regions"], smoothness=p["map_smoothness"])
+
+
+def height_map_of(p: Mapping) -> HeightMap:
+    """The height map inside the contour of the (normalised) parameters of a framed art part; raises ParamError like frame_of."""
+    c = contour_of(p)
+    try:
+        return height_map.plan_height_map(contour_beziers=c.beziers, seed=p["map_seed"], **_map_values(p))
+    except HeightError as e:
+        raise ParamError(e.param, e.message)
+
+
 def _check_frame_art(p: Mapping) -> None:
     contour_of(p)
     try:
         frame_paving.check_fit(p["fit"])
-    except PavingError as e:
+        height_map.check_values(**_map_values(p))
+    except (PavingError, HeightError) as e:
         raise ParamError(e.param, e.message)
 
 
@@ -252,7 +276,23 @@ def _frame_params() -> tuple[Param, ...]:
             Param("rotation", "Rotation", "int", 15, min=0, max=30,
                   help="degrees each layer of cells is turned from the one inside it", row="Layers", short="Rotation"),
             Param("paving_seed", "Paving seed", "int", 0, min=0, max=SEEDS - 1,
-                  help="the number of the random draw of the cells: type an old one to get them back", row="Layers", short="Seed"))
+                  help="the number of the random draw of the cells: type an old one to get them back", row="Layers", short="Seed"),
+            Param("map_style", "Region style", "choice", "curved cuts", choices=height_map.STYLES,
+                  help="how the inside of the contour is divided in regions of the height map"),
+            Param("map_order", "Level order", "choice", "neighbours close", choices=height_map.ORDERS,
+                  help="how the height levels are handed out to the regions"),
+            Param("height_min", "Min height", "float", 5, min=0, max=100, help="lowest height level, mm",
+                  row="Heights", short="Min mm"),
+            Param("height_max", "Max height", "float", 25, min=0, max=100, help="highest height level, mm",
+                  row="Heights", short="Max mm"),
+            Param("height_steps", "Height steps", "int", 3, min=0, max=20, help="levels between the min and the max height",
+                  row="Map", short="Steps"),
+            Param("map_regions", "Height regions", "int", 8, min=2, max=40, help="number of regions of the height map",
+                  row="Map", short="Regions"),
+            Param("map_smoothness", "Smoothness", "int", 30, min=0, max=100,
+                  help="0: hard steps between regions; 100: transitions about as wide as a region", row="Blend", short="Smooth"),
+            Param("map_seed", "Height seed", "int", 0, min=0, max=SEEDS - 1,
+                  help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"))
 
 
 def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str], paving: bool = False) -> Part:

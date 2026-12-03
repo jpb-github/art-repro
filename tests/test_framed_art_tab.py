@@ -14,7 +14,7 @@ from app.framed_art_tab import FramedArtTab  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
 from app.save_flow import FILTERS  # noqa: E402
 from core.cache import Cache  # noqa: E402
-from core.catalogue import contour_of, paving_of  # noqa: E402
+from core.catalogue import contour_of, height_map_of, paving_of  # noqa: E402
 from core.frame_paving import PavingStopped  # noqa: E402
 from core.jobs import JobService  # noqa: E402
 
@@ -99,7 +99,7 @@ def seed_of(tab):
 
 
 def test_a_new_seed_at_each_launch_and_on_new_shape_and_it_is_on_screen(qapp, monkeypatch):
-    draws = iter([111, 9, 222, 9, 222, 333])           # contour and paving at each launch, then the clicks
+    draws = iter([111, 9, 8, 222, 9, 8, 222, 333])     # contour, paving and heights at each launch, then the clicks
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     assert seed_of(tab) == 111 and tab.form.widget("seed").text() == "111"
@@ -174,28 +174,110 @@ def test_the_summary_does_not_overlap_the_view_in_the_smallest_window(tmp_path, 
         window.close()
 
 
-def test_the_paving_is_shown_and_counted(qapp):
-    tab = FramedArtTab()
-    tab.form.widget("seed").setText("1")
-    tab.form.widget("paving_seed").setText("5")
-    r = paving_of(tab.form.params())
-    assert tab.view.cells() == tuple(c.pieces for c in r.cells) and r.cells
-    assert tab.summary_label.text().splitlines()[2] == "Paving: %d cells (asked about 25), average %.1f cm\u00b2, seed 5" % (
-        len(r.cells), r.average / 100)
+OUT_OF_DATE = "Paving: out of date, press New paving"
 
 
-def test_new_paving_draws_the_cells_again_and_keeps_the_contour(qapp):
-    tab = FramedArtTab()
-    contour, cells, seed = tab.view.beziers(), tab.view.cells(), tab.form.params()["paving_seed"]
+def paving_line(tab):
+    return tab.summary_label.text().splitlines()[2]
+
+
+def drawn(cells):
+    return tuple(c.pieces for c in cells)
+
+
+def place(tab, **fields):
+    """Type the fields and a paving seed, press New paving and wait for the cells."""
+    fields.setdefault("paving_seed", "5")
+    for name, text in fields.items():
+        tab.form.set_value(name, text)
     tab.paving_button.click()
-    assert tab.form.params()["paving_seed"] != seed and tab.view.cells() != cells and tab.view.beziers() == contour
-    cells, seed = tab.view.cells(), tab.form.params()["paving_seed"]
+    tab.paving_job.wait()
+    return paving_of(tab.form.params())
+
+
+def counting(monkeypatch):
+    calls = []
+    monkeypatch.setattr("app.framed_art_tab.paving_of", lambda p, stop=None: calls.append(p) or paving_of(p, stop))
+    return calls
+
+
+def test_no_cells_until_new_paving_is_pressed(qapp, monkeypatch):
+    calls = counting(monkeypatch)
+    tab = FramedArtTab()
+    assert tab.view.cells() == () and paving_line(tab) == OUT_OF_DATE
+    for name, text in (("cells", "12"), ("rotation", "3"), ("width", "400"), ("seed", "8"), ("paving_seed", "6")):
+        tab.form.widget(name).setText(text)
     tab.shape_button.click()
-    assert tab.form.params()["paving_seed"] == seed and tab.view.beziers() != contour
+    tab.reset_button.click()
+    assert calls == [] and tab.view.cells() == ()
+    tab.paving_button.click()
+    assert len(calls) == 1 and tab.view.cells()
+
+
+def test_the_placed_paving_is_shown_and_counted(qapp):
+    tab = FramedArtTab()
+    r = place(tab, seed="1", paving_seed="5")
+    assert tab.view.cells() == drawn(r.cells) and r.cells and tab.form.params()["paving_seed"] == 5
+    assert paving_line(tab) == "Paving: %d cells (asked about 25), average %.1f cm\u00b2, seed 5" % (len(r.cells), r.average / 100)
+
+
+def test_new_paving_draws_a_seed_unless_one_was_typed_since_the_last_press(qapp, monkeypatch):
+    draws = iter([1, 41, 7, 41, 77, 88])                # launch: contour, paving, heights; then the presses (a repeat again)
+    monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
+    tab = FramedArtTab()
+    contour = tab.view.beziers()
+    tab.paving_button.click()                           # nothing typed since launch: a new seed
+    assert tab.form.params()["paving_seed"] == 77 and tab.view.cells() == drawn(paving_of(tab.form.params()).cells)
+    tab.form.widget("paving_seed").setText("4242")
+    tab.paving_button.click()                           # typed: used as it is
+    assert tab.form.params()["paving_seed"] == 4242 and tab.view.cells() == drawn(paving_of(tab.form.params()).cells)
+    tab.paving_button.click()                           # not typed since: a new one
+    assert tab.form.params()["paving_seed"] == 88 and tab.view.beziers() == contour
+
+
+def test_a_seed_typed_before_the_first_press_is_used(qapp):
+    tab = FramedArtTab()
+    tab.form.widget("paving_seed").setText("1234")
+    tab.paving_button.click()
+    assert tab.form.params()["paving_seed"] == 1234 and tab.view.cells()
+
+
+@pytest.mark.parametrize("name, text", [("width", "400"), ("height", "250"), ("border", "20"), ("segments", "9"),
+                                        ("coverage", "40"), ("randomness", "10"), ("seed", "2"), ("cells", "12"),
+                                        ("cell_segments", "9"), ("cell_randomness", "5"), ("cell_outline", "Geometric"),
+                                        ("fit", "0"), ("rotation", "2"), ("paving_seed", "6")])
+def test_a_change_that_affects_the_cells_hides_them_and_changing_back_shows_them(qapp, name, text):
+    tab = FramedArtTab()
+    tab.form.set_value("seed", 1)
+    place(tab, cells="8")
+    cells, old = tab.view.cells(), tab.form.raw()[name]
+    tab.form.set_value(name, text)
+    assert tab.view.cells() == () and paving_line(tab) == OUT_OF_DATE and tab.view.has_view()
+    tab.form.set_value(name, old)
+    assert tab.view.cells() == cells
+
+
+@pytest.mark.parametrize("name, text", [("depth", "60"), ("backing", "5"), ("groove", "5"), ("rear_space", "10")])
+def test_a_change_that_does_not_affect_the_cells_keeps_them(qapp, name, text):
+    tab = FramedArtTab()
+    place(tab, cells="8")
+    cells = tab.view.cells()
+    tab.form.widget(name).setText(text)
+    assert tab.view.cells() == cells and paving_line(tab).startswith("Paving: ") and paving_line(tab) != OUT_OF_DATE
+
+
+def test_an_invalid_form_disables_new_paving_and_keeps_the_cells_for_later(qapp):
+    tab = FramedArtTab()
+    place(tab, cells="8")
+    cells = tab.view.cells()
+    tab.form.widget("fit").setText("-0.5")
+    assert not tab.paving_button.isEnabled() and not tab.view.has_view() and "fitted" in tab.form.field_error("fit")
+    tab.form.widget("fit").setText("-1")
+    assert tab.paving_button.isEnabled() and tab.view.cells() == cells
 
 
 def test_the_paving_seed_is_drawn_at_launch_not_remembered_and_kept_by_reset(qapp, monkeypatch):
-    draws = iter([1, 41, 2, 42])
+    draws = iter([1, 41, 7, 2, 42, 7])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     tab.form.widget("cells").setText("30")
@@ -206,58 +288,11 @@ def test_the_paving_seed_is_drawn_at_launch_not_remembered_and_kept_by_reset(qap
     assert FramedArtTab().form.params()["paving_seed"] == 42
 
 
-def test_reset_computes_the_paving_once(qapp, monkeypatch):
-    tab = FramedArtTab()
-    for name, text in (("cells", "12"), ("rotation", "3"), ("cell_segments", "9"), ("width", "400")):
-        tab.form.widget(name).setText(text)
-    calls = []
-    monkeypatch.setattr("app.framed_art_tab.paving_of", lambda p, stop=None: calls.append(p) or paving_of(p, stop))
-    tab.reset_button.click()
-    assert len(calls) == 1 and calls[0]["cells"] == 25
-
-
-def test_many_cells_are_computed_after_a_pause(qapp, monkeypatch):
-    tab = FramedArtTab()
-    calls = []
-    monkeypatch.setattr("app.framed_art_tab.paving_of", lambda p, stop=None: calls.append(p) or paving_of(p, stop))
-    tab.form.widget("cells").setText("30")
-    assert len(calls) == 1 and not tab.paving_timer.isActive()          # a few fitted cells are quick
-    tab.form.widget("fit").setText("0")                  # loose cells take about a second: they wait
-    tab.form.widget("cells").setText("61")
-    assert len(calls) == 1 and tab.paving_timer.isActive() and tab.view.cells() == ()
-    assert tab.summary_label.text().splitlines()[2] == "Paving: computing ..."
-    assert tab.front_button.isEnabled()                  # the file does not wait for the view
-    finish_paving(tab)
-    assert len(calls) == 2 and calls[-1]["cells"] == 61 and tab.view.cells() and not tab.paving_timer.isActive()
-    tab.form.widget("fit").setText("-1")
-    tab.form.widget("cells").setText("120")
-    assert tab.paving_timer.isActive()                   # many fitted cells wait too
-
-
-def test_an_invalid_field_stops_a_waiting_paving(qapp):
-    tab = FramedArtTab()
-    tab.form.widget("cells").setText("150")
-    assert tab.paving_timer.isActive()
-    tab.form.widget("fit").setText("-0.5")
-    assert not tab.paving_timer.isActive() and not tab.view.has_view() and "fitted" in tab.form.field_error("fit")
-
-
 def test_a_paving_without_any_cell_is_said_on_screen(qapp):
     tab = FramedArtTab()
-    for name, text in (("seed", "1"), ("paving_seed", "1"), ("coverage", "10"), ("cells", "4"), ("fit", "20"), ("width", "50"),
-                       ("height", "3000")):
-        tab.form.widget(name).setText(text)
-    finish_paving(tab)
-    r = paving_of(tab.form.params())
-    line = tab.summary_label.text().splitlines()[2]
+    r = place(tab, seed="1", paving_seed="1", coverage="10", cells="4", fit="20", width="50", height="3000")
+    line = paving_line(tab)
     assert (line == "Paving: no cell fits (asked about 4), seed 1") if not r.cells else line.startswith("Paving: %d cell" % len(r.cells))
-
-
-def finish_paving(tab):
-    """The pause is over and the background computation has ended."""
-    if tab.paving_timer.isActive():
-        tab.paving_timer.timeout.emit()
-    tab.paving_job.wait()
 
 
 class Held:
@@ -286,61 +321,57 @@ class Held:
         raise AssertionError("computation %d did not start" % n)
 
 
-def slow_tab(monkeypatch):
+def slow_tab(monkeypatch, **fields):
     tab, held = FramedArtTab(), Held(monkeypatch)
-    tab.form.widget("cells").setText("6")
-    tab.form.widget("fit").setText("0")
-    tab.paving_timer.timeout.emit()
+    for name, text in {"cells": "6", "fit": "0", "paving_seed": "5", **fields}.items():
+        tab.form.set_value(name, text)
+    tab.paving_button.click()
     return tab, held
 
 
-def test_slow_cells_are_computed_beside_the_window(qapp, monkeypatch):
-    tab, held = slow_tab(monkeypatch)
-    params, release, _ = held.started(1)                     # the timeout came back while the computation still runs
-    assert tab.paving_job.is_running() and tab.view.cells() == ()
-    assert tab.summary_label.text().splitlines()[2] == "Paving: computing ..."
-    assert tab.front_button.isEnabled() and params["cells"] == 6
+@pytest.mark.parametrize("fields", [{}, {"fit": "-1", "cells": "120"}])
+def test_slow_cells_are_computed_beside_the_window(qapp, monkeypatch, fields):
+    tab, held = slow_tab(monkeypatch, **fields)
+    params, release, _ = held.started(1)                     # the click came back while the computation still runs
+    assert tab.paving_job.is_running() and tab.view.cells() == () and paving_line(tab) == "Paving: computing ..."
+    assert tab.front_button.isEnabled()
     release.set()
-    for _ in range(2000):                                    # the result arrives through the event loop, without help
+    for _ in range(4000):                                    # the result arrives through the event loop, without help
         qapp.processEvents()
         if tab.view.cells():
             break
         time.sleep(0.005)
-    assert tab.view.cells() == tuple(c.pieces for c in paving_of(params).cells) and not tab.paving_job.is_running()
+    assert tab.view.cells() == drawn(paving_of(params).cells) and not tab.paving_job.is_running()
 
 
-def test_an_edit_stops_the_running_computation_and_its_result_is_not_shown(qapp, monkeypatch):
-    tab, held = slow_tab(monkeypatch)
-    _, _, first_stopped = held.started(1)
-    tab.form.widget("cells").setText("7")
-    assert first_stopped.wait(5) and not tab.paving_job.is_running() and tab.paving_timer.isActive()
-    tab.paving_timer.timeout.emit()
-    params, release, _ = held.started(2)
-    release.set()
-    tab.paving_job.wait()
-    assert params["cells"] == 7 and tab.view.cells() == tuple(c.pieces for c in paving_of(params).cells)
-
-
-def test_a_change_that_changes_nothing_leaves_the_computation_running(qapp, monkeypatch):
-    tab, held = slow_tab(monkeypatch)
-    _, release, stopped = held.started(1)
-    tab.form.widget("cells").setText("06")
-    assert not stopped.is_set() and tab.paving_job.is_running() and not tab.paving_timer.isActive()
-    release.set()
-    tab.paving_job.wait()
-    assert tab.view.cells() and len(held.calls) == 1
-
-
-def test_an_invalid_field_and_a_quick_paving_stop_the_computation(qapp, monkeypatch):
+def test_an_edit_of_the_cells_stops_the_computation_and_changing_back_brings_nothing_stale(qapp, monkeypatch):
     tab, held = slow_tab(monkeypatch)
     _, _, stopped = held.started(1)
+    tab.form.widget("width").setText("400")
+    assert stopped.wait(5) and not tab.paving_job.is_running() and paving_line(tab) == OUT_OF_DATE
+    tab.form.widget("width").setText("300")
+    assert tab.view.cells() == () and paving_line(tab) == OUT_OF_DATE and len(held.calls) == 1
+
+
+def test_an_edit_that_leaves_the_cells_alone_leaves_the_computation_running(qapp, monkeypatch):
+    tab, held = slow_tab(monkeypatch)
+    _, release, stopped = held.started(1)
+    tab.form.widget("depth").setText("60")
+    tab.form.widget("cells").setText("06")
+    assert not stopped.is_set() and tab.paving_job.is_running() and paving_line(tab) == "Paving: computing ..."
+    release.set()
+    tab.paving_job.wait()
+    assert tab.view.cells() and tab.summary_label.text().startswith("Backing 275 x 175 mm, 39 mm in front")
+
+
+def test_a_second_press_and_an_invalid_field_stop_the_computation(qapp, monkeypatch):
+    tab, held = slow_tab(monkeypatch)
+    _, _, first = held.started(1)
+    tab.paving_button.click()
+    _, _, second = held.started(2)
+    assert first.wait(5) and not second.is_set()
     tab.form.widget("fit").setText("-0.5")
-    assert stopped.wait(5) and not tab.paving_job.is_running() and not tab.view.has_view()
-    tab.form.widget("fit").setText("0")
-    tab.paving_timer.timeout.emit()
-    _, _, stopped = held.started(2)
-    tab.form.widget("fit").setText("-1")                     # 6 fitted cells: at once
-    assert stopped.wait(5) and not tab.paving_job.is_running() and tab.view.cells()
+    assert second.wait(5) and not tab.paving_job.is_running() and not tab.view.has_view()
 
 
 def test_a_computation_that_fails_is_said_on_screen(qapp, monkeypatch):
@@ -351,8 +382,9 @@ def test_a_computation_that_fails_is_said_on_screen(qapp, monkeypatch):
 
     monkeypatch.setattr("app.framed_art_tab.paving_of", broken)
     tab.form.widget("fit").setText("0")
-    finish_paving(tab)
-    assert tab.summary_label.text().splitlines()[2] == "Paving: failed: out of luck" and tab.view.has_view()
+    tab.paving_button.click()
+    tab.paving_job.wait()
+    assert paving_line(tab) == "Paving: failed: out of luck" and tab.view.has_view()
 
 
 def test_closing_the_window_stops_the_computation(tmp_path, qapp, monkeypatch):
@@ -360,7 +392,84 @@ def test_closing_the_window_stops_the_computation(tmp_path, qapp, monkeypatch):
     held = Held(monkeypatch)
     tab = window.framed_art_tab
     tab.form.widget("fit").setText("0")
-    tab.paving_timer.timeout.emit()
+    tab.paving_button.click()
     _, _, stopped = held.started(1)
     window.close()
     assert stopped.is_set() and not tab.paving_job.is_running()
+
+
+# ---- the height map ----
+
+def heights_line(tab):
+    return tab.summary_label.text().splitlines()[3]
+
+
+def test_the_height_map_is_drawn_at_once_and_follows_the_form(qapp):
+    tab = FramedArtTab()
+    tab.form.set_value("seed", 1)
+    tab.form.set_value("map_seed", 3)
+    assert tab.view.height_map() == height_map_of(tab.form.params())
+    assert heights_line(tab) == "Heights: 8 regions, levels 5 / 10 / 15 / 20 / 25 mm, seed 3"
+    for name, text in (("map_style", "Rings"), ("map_order", "Random"), ("height_max", "40"), ("map_regions", "5"),
+                       ("map_smoothness", "80"), ("width", "400"), ("seed", "2")):
+        before = tab.view.height_map()
+        tab.form.set_value(name, text)
+        assert tab.view.height_map() != before and tab.view.height_map() == height_map_of(tab.form.params())
+    tab.form.set_value("height_steps", "20")
+    assert heights_line(tab) == "Heights: 5 regions, 22 levels from 5 to 40 mm, seed 3"
+    tab.form.set_value("height_max", "5")
+    assert heights_line(tab) == "Heights: 5 regions, flat at 5 mm, seed 3"
+    tab.form.set_value("height_max", "4")
+    assert tab.view.height_map() is None and "min height" in tab.form.field_error("height_max")
+
+
+def test_the_map_parameters_leave_the_cells_alone(qapp, monkeypatch):
+    tab = FramedArtTab()
+    place(tab, cells="8")
+    cells, calls = tab.view.cells(), counting(monkeypatch)
+    for name, text in (("map_style", "Spiral"), ("map_order", "Ordered"), ("height_min", "2"), ("height_steps", "5"),
+                       ("map_regions", "4"), ("map_smoothness", "0"), ("map_seed", "5")):
+        tab.form.set_value(name, text)
+    tab.heights_button.click()
+    assert tab.view.cells() == cells and calls == []
+
+
+def test_the_map_is_computed_only_when_it_changes(qapp, monkeypatch):
+    tab = FramedArtTab()
+    calls = []
+    monkeypatch.setattr("app.framed_art_tab.height_map_of", lambda p: calls.append(p) or height_map_of(p))
+    tab.form.set_value("depth", "60")
+    tab.form.set_value("cells", "12")
+    tab.paving_button.click()
+    assert calls == []
+    tab.form.set_value("map_regions", "12")
+    assert len(calls) == 1
+    tab.reset_button.click()
+    assert len(calls) == 2
+
+
+def test_new_heights_redraws_the_map_only_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
+    draws = iter([1, 41, 7, 7, 99, 2, 42, 8])
+    monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
+    tab = FramedArtTab()
+    contour, before = tab.view.beziers(), tab.view.height_map()
+    tab.heights_button.click()                      # a draw of the same number is drawn again
+    assert tab.form.params()["map_seed"] == 99 and tab.view.height_map() != before and tab.view.beziers() == contour
+    tab.form.set_value("map_regions", "9")
+    assert "map_seed" not in settings.load_form("framed_art")
+    tab.reset_button.click()
+    assert tab.form.params()["map_seed"] == 99 and tab.form.params()["map_regions"] == 8
+    assert FramedArtTab().form.params()["map_seed"] == 8
+
+
+def test_the_map_is_painted_in_greys_neither_black_nor_white_inside_the_contour(qapp):
+    tab = FramedArtTab()
+    for name, text in (("seed", "1"), ("map_style", "Rings"), ("map_order", "Ordered"), ("map_smoothness", "0")):
+        tab.form.set_value(name, text)
+    tab.resize(1100, 700)
+    image = tab.view.grab().toImage()
+    row = [image.pixelColor(x, image.height() // 2) for x in range(image.width())]
+    greys = [c.red() for c in row if abs(c.red() - c.green()) < 8 and abs(c.red() - c.blue()) < 8 and 60 < c.red() < 235]
+    assert greys and max(greys) - min(greys) > 80
+    middle = image.pixelColor(image.width() // 2, image.height() // 2)
+    assert 200 < middle.red() < 235                   # the middle of ordered rings is the highest: the light grey
