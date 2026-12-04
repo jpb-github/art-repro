@@ -39,13 +39,23 @@ def test_the_sample_gives_dozens(finish, kind, least):
     assert found.count == 4 and len(found.swatches) >= least, len(found.swatches)
 
 
-def test_nature_comes_first_then_the_harmonies():
+def test_nature_comes_first_then_artists_periods_and_harmonies():
     found = colors.swatches(SAMPLE, 4, "any", "matte").swatches
     groups = [s.group for s in found]
     nature = [s.name for s in found if s.group == "Nature"]
-    assert groups == sorted(groups, key=["Nature", "Harmonies"].index)
+    assert groups == sorted(groups, key=["Nature", "Artists", "Periods", "Harmonies"].index)
     assert len(colors.THEMES) >= 35 and len(nature) >= 28, nature
     assert {"Forest", "Coral reef", "Moss", "Desert dunes", "Mountains", "Wildflowers", "Lavender field"} <= set(nature), nature
+
+
+@pytest.mark.parametrize("finish", colors.FINISHES)
+def test_the_standard_colors_make_nearly_every_painter_and_period(finish):
+    names = {s.name for s in colors.swatches(SAMPLE, 4, "any", finish).swatches}
+    for group, themes in colors.THEME_GROUPS[1:]:
+        missing = [name for name, _ in themes if name not in names]
+        assert len(missing) <= 2, (group, missing)
+    every = [name for _, themes in colors.THEME_GROUPS for name, _ in themes]
+    assert len(set(every)) == len(every)
 
 
 def test_the_list_is_not_random_and_does_not_depend_on_the_order_of_the_library():

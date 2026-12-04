@@ -5,6 +5,8 @@ the elements numbered, "3D model" saves a STEP file of the frame with every elem
 
 With colors on, the group "Colors" lists the swatches that the filaments make (the sample of app/assets, or the user's
 filaments.csv of the settings folder), the chosen one colors the elements, and "Colors" is a third thing the view can show.
+"Match filaments" under the list asks the window for the Excel list of real filaments near the swatch
+(match_requested(swatch, shininess, filaments)).
 
 The contour, the cells, the height map and the element tops are random, each with its own seed: the tab draws them at each launch
 and one of them on "New shape", "New paving", "New heights" or "New tops" (for the top shapes that draw something); a typed seed
@@ -83,6 +85,7 @@ def _cell_key(params: dict) -> tuple:
 
 class FramedArtTab(QWidget):
     generate_requested = Signal(object, dict)
+    match_requested = Signal(str, str, object)      # the swatch, its shininess, its filaments
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -219,6 +222,7 @@ class FramedArtTab(QWidget):
         self.curves_button.clicked.connect(lambda: self.new_seed("curve_seed"))
         self.waists_button.clicked.connect(lambda: self.new_seed("shape_seed"))
         self.colors_button.clicked.connect(lambda: self.new_seed("color_seed"))
+        self.swatch_list.match_button.clicked.connect(self._match)
         for toggle, shade in ((self.map_toggle, "map"), (self.elements_toggle, "elements"), (self.colors_toggle, "colors")):
             toggle.toggled.connect(lambda on, shade=shade: self.view.set_shade(shade) if on else None)
         self.paving_job.finished.connect(self._paving_done)
@@ -266,6 +270,7 @@ class FramedArtTab(QWidget):
         self.paving_button.setEnabled(self.form.is_valid())
         self.front_button.setEnabled(ready)
         self.model_button.setEnabled(ready)
+        self.swatch_list.match_button.setEnabled(not self._busy and bool(self._chosen_filaments()))
         shape = str(self.form.raw()["top_shape"]).lower()
         self.tops_button.setEnabled(self.form.is_valid() and shape in RANDOM_SHAPES)
         self.curves_button.setEnabled(self.form.is_valid() and str(self.form.raw()["curving"]).lower() == "on")
@@ -273,6 +278,17 @@ class FramedArtTab(QWidget):
         params = self.form.params()
         paint = paint_of(params) if params else None
         self.colors_button.setEnabled(bool(paint) and paint["by"] == "color map" and len(colors.decode_filaments(paint["filaments"])) > 1)
+
+    def _chosen_filaments(self) -> tuple:
+        """The filaments of the chosen swatch; none with colors off."""
+        raw = self.form.raw()
+        return colors.decode_filaments(str(raw["swatch_filaments"])) if str(raw["colors"]).lower() == "on" else ()
+
+    def _match(self) -> None:
+        wanted = self._chosen_filaments()
+        if wanted:
+            raw = self.form.raw()
+            self.match_requested.emit(str(raw["swatch"]), str(raw["color_finish"]).lower(), wanted)
 
     def _swatches_of(self, count: int, vividness: str, finish: str):
         key = (count, vividness, finish)

@@ -1,6 +1,6 @@
 # Filament database: search strategy and batches
 
-Work on `examples/PLA_Filament_Colour_Database_v2.xlsx` (v1 without its instructions: the "Methodology" sheet and the comment on
+Work on `app/assets/filament_database.xlsx` (first kept as `examples/..._v2.xlsx`: v1 without its instructions: the "Methodology" sheet and the comment on
 the manufacturers sheet). Each batch waits for the user's go.
 
 ## Goal
@@ -67,7 +67,7 @@ materials or regions included), but they show who is missing:
 
 All five batches were collected on 2026-12-04 with `tools/filament_workbook.py`; the pages copied by hand are in
 `tools/filament_pages/`, the downloads are not kept. To rebuild a batch, download the two sources (see the tool) into a folder and
-run `.venv\Scripts\python tools/filament_workbook.py examples/PLA_Filament_Colour_Database_v2.xlsx <folder> <batch>`.
+run `.venv\Scripts\python tools/filament_workbook.py app/assets/filament_database.xlsx <folder> <batch>`.
 The gaps per manufacturer are in the sheet "Coverage".
 
 Batch 1 also downloads the data files into a scratch folder (sizes not stated by either site): the whole Open Filament Database

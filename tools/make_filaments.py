@@ -1,5 +1,5 @@
 """Writes app/assets/filaments.csv, the standard colors of the framed art: generic colors, of no manufacturer, over the whole
-spectrum in every vividness and shininess. Real filaments that come near them are in the workbook of examples/.
+spectrum in every vividness and shininess. Real filaments that come near them are in app/assets/filament_database.xlsx.
 
     .venv\\Scripts\\python tools/make_filaments.py
 """

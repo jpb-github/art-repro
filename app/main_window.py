@@ -3,6 +3,7 @@
 A thin layer over the core: it gets a JobService (and through it the Cache) and knows nothing about parts or forms; the
 tabs emit generate_requested. Worker threads write to the log through the log_requested signal.
 """
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,16 +22,18 @@ from app.job_controller import JobController
 from app.theme import STYLESHEET, app_icon
 from app.wait_cursor import WaitCursor
 from app.save_flow import choose_destination, confirm_overwrite, report_save_error, run_save
-from app.settings import last_dir, remember_dir
+from app.settings import data_dir, last_dir, remember_dir
 from core.cache import CacheError
 from core.catalogue import Part, drawer_block_hardware, drawer_block_pieces, get_part
 from core.cutsheet import build_cutsheet
+from core.filament_match import DATABASE_NAME, DatabaseError, load_database, match, write_extract
 from core.jobs import JobResult, JobService
 from core.curves import note_of as curves_note
 from core.shaping import note_of as shapes_note
 from core.tops import note_of as tops_note
 
 MAX_LOG_LINES = 5000
+STANDARD_DATABASE = Path(__file__).resolve().parent / "assets" / DATABASE_NAME      # the user's, in the settings folder, replaces it
 
 
 def format_size(n: int) -> str:
@@ -60,6 +63,16 @@ def _choose_cutsheet_file(parent: QWidget | None, start: Path) -> Path | None:
     return Path(name) if name else None
 
 
+def _choose_match_file(parent: QWidget | None, start: Path) -> Path | None:
+    name, _ = QFileDialog.getSaveFileName(parent, "Save the filament list", str(start), "Excel files (*.xlsx);;All files (*)")
+    return Path(name) if name else None
+
+
+def match_file_name(swatch: str, finish: str) -> str:
+    """The suggested name; what a file name cannot hold becomes a space."""
+    return " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", "Match %s %s" % (swatch, finish)).split()) + ".xlsx"
+
+
 def _open_pdf(path: Path) -> None:
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
@@ -85,8 +98,9 @@ class MainWindow(QMainWindow):
                  report_failure: Callable[[QWidget, str, str], None] | None = None,
                  choose_destination: Callable | None = None, confirm_overwrite: Callable | None = None,
                  report_save_error: Callable | None = None, choose_cutsheet: Callable | None = None,
-                 open_pdf: Callable | None = None):
+                 open_pdf: Callable | None = None, choose_match: Callable | None = None):
         super().__init__()
+        self._choose_match = choose_match or _choose_match_file
         self._choose_cutsheet = choose_cutsheet or _choose_cutsheet_file
         self._open_pdf = open_pdf or _open_pdf
         self._cutsheet: CutsheetState | None = None
@@ -164,6 +178,7 @@ class MainWindow(QMainWindow):
         self._timer.timeout.connect(self._tick)
         self.drawer_blocks_tab.generate_requested.connect(self.start_job)
         self.framed_art_tab.generate_requested.connect(self.start_job)
+        self.framed_art_tab.match_requested.connect(self.match_filaments)
         self.cutsheet_flow = CutsheetFlow(self)
         self.drawer_blocks_tab.cutsheet_requested.connect(lambda params: self.start_cutsheet(params, refine=False))
         self.drawer_blocks_tab.refine_requested.connect(lambda params: self.start_cutsheet(params, refine=True))
@@ -229,6 +244,40 @@ class MainWindow(QMainWindow):
             return False
         self.append_log("Generating %s with %s" % (part.label, dict(params)))
         return self.controller.start(part, params)
+
+    # ---- filaments ----
+    def match_filaments(self, swatch: str, finish: str, wanted) -> Path | None:
+        """Write the Excel list of the filaments near the colors of a swatch, where the user says; None when nothing was written."""
+        try:
+            database = load_database(STANDARD_DATABASE, data_dir() / DATABASE_NAME)
+        except DatabaseError as e:
+            self.show_status("Filaments not matched: %s" % e)
+            self.append_log("Filaments not matched: %s" % e)
+            self._report_save_error(self, str(e))
+            return None
+        result = match(database.entries, wanted)
+        start = Path(self.last_save_dir) / match_file_name(swatch, finish)
+        while True:
+            target = self._choose_match(self, start)
+            if target is None:
+                self.show_status("Filament list cancelled, nothing written")
+                return None
+            try:
+                write_extract(Path(target), result)
+                break
+            except OSError as e:
+                message = "Cannot write %s: %s. If it is open, close it or give another name." % (target, e.strerror or e)
+                self.append_log(message)
+                self._report_save_error(self, message)
+                start = Path(target)
+        self.last_save_dir = Path(target).parent
+        text = "Saved %s. Colors without a close filament anywhere: %d of %d" % (target, len(result.uncovered), len(result.wanted))
+        if database.skipped:
+            text += ". Rows of the workbook without a maker or a color: %d" % database.skipped
+        self.show_status(text)
+        self.append_log("Matched with %s" % database.path)
+        self.append_log(text)
+        return Path(target)
 
     # ---- cutsheet ----
     def start_cutsheet(self, params, *, refine: bool) -> bool:

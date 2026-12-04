@@ -270,6 +270,60 @@ THEMES = (
     ("Winter forest", "#16382E #F4F4F0 #56646E #4E3B2C #BBD7EC #93A98C"),
 )
 
+# after the palettes of painters, as one remembers their pictures, not measured from them
+ARTISTS = (
+    ("Monet water lilies", "#6F8FB8 #7FA58A #B9A8DC #2F5D62 #E7B7C8 #EFE6D2"),
+    ("Van Gogh sunflowers", "#F2BE22 #D9901E #8A6A1F #6C7B3A #F7E7A1 #6B4A38"),
+    ("Van Gogh starry night", "#1B2F66 #3F6CB4 #F5D547 #141F33 #7FA9C9 #E9E3B0"),
+    ("Vermeer", "#2B4C9B #E3C463 #EFE6D2 #6B4A38 #9A3B30 #7C8B7A"),
+    ("Rembrandt", "#3B2A20 #8A5A2B #C9972B #7E2F25 #D9C3A0 #141516"),
+    ("Klimt gold", "#C9A23C #6B4A38 #E8D39A #2F6B5A #9A3B30 #141516"),
+    ("Mondrian", "#D7342A #2456B0 #F5D21E #F4F4F0 #A9C4E8 #7C7A73"),
+    ("Matisse cut-outs", "#2456B0 #EE6B1F #3C9A47 #D6408A #F5D21E #141516"),
+    ("Picasso blue period", "#1F3A5F #4F6F93 #7FA9C9 #2F5D62 #BBD7EC #141F33"),
+    ("Picasso rose period", "#D9808F #C8846B #EBC3B0 #A86B5A #D9C3A0 #7C8B9A"),
+    ("Hokusai great wave", "#1F3A6E #4F7FB0 #EFE6D2 #9BC3D9 #C8A276 #33363A"),
+    ("Cezanne Provence", "#C8793F #7E9A6A #5B7FA6 #D9C3A0 #4E6B45 #A8481F"),
+    ("Gauguin Tahiti", "#D9542B #E5A21E #2F7F6B #8E3B6E #4F9A45 #6B4A38"),
+    ("Turner skies", "#F0B860 #E8D9B0 #C8793F #8FA6BC #A86B34 #5E6B7A"),
+    ("Kandinsky", "#2456B0 #D7342A #F5BB1E #6D4A9E #2FBFB3 #141516"),
+    ("Klee magic squares", "#C8643C #E0A83C #7E9A6A #8A5A7A #4F6F93 #D9C3A0"),
+    ("O'Keeffe desert", "#C66A4A #EBC3B0 #8FB3D0 #A8481F #EFE6D2 #7C8B7A"),
+    ("Rothko", "#8E2F2A #D9601E #5B1F33 #E89A3C #3B2A20 #B5563C"),
+    ("Frida Kahlo", "#1F5FAE #D6408A #2F7F4F #E5A21E #C0392B #6D4A9E"),
+    ("Botticelli", "#E8C9B0 #7FA58A #C9A23C #8FB3D0 #B5563C #EFE6D2"),
+    ("Degas dancers", "#E7B7C8 #9ADBD3 #D9808F #F0D9A8 #6F8FB8 #8A6A5A"),
+    ("Toulouse-Lautrec posters", "#C0392B #E5A21E #141516 #D9C3A0 #3F6B5A #8E3B2E"),
+    ("Munch The Scream", "#D9542B #2F4A6E #E89A3C #4E6B5A #8A5A2B #141516"),
+    ("Hopper", "#2F6B5A #B5563C #E3C463 #1F3A5F #D9C3A0 #7C7A73"),
+)
+
+# after the colors a time is remembered by
+PERIODS = (
+    ("Ancient Egypt", "#1F5FAE #C9A23C #2FA39A #A8481F #D9C3A0 #141516"),
+    ("Pompeii", "#9E2B22 #D9901E #3B2A20 #6C7B5A #EFE6D2 #4F6F93"),
+    ("Byzantine mosaic", "#C9A23C #1F3A6E #7E2F5A #2F6B5A #9A3B30 #EFE6D2"),
+    ("Medieval manuscript", "#2B3F9B #B3202E #C9A23C #2F7F4F #E8DDC0 #5B2C5E"),
+    ("Renaissance", "#8E3B2E #2F5D45 #C9972B #2F4A7E #D9C3A0 #6B4A38"),
+    ("Baroque", "#5B1F2A #C9A23C #1F3A3F #8A5A2B #E8D9B0 #141516"),
+    ("Rococo", "#F1CBCB #BBD7EC #BCE4C6 #F7E7A1 #D6C6E4 #C9A23C"),
+    ("Victorian", "#5B2C3F #2F4A3A #8A6A2B #4A3B6E #B08A6A #1F2A44"),
+    ("Arts and Crafts", "#6C7B3A #A8603C #C9972B #3F5F6B #D9C3A0 #5B3A2E"),
+    ("Art Nouveau", "#7E9A6A #C8A24B #8A5A7A #2F6B6B #E8D9C0 #B5563C"),
+    ("Bauhaus", "#D7342A #F5BB1E #1F4FA0 #141516 #EFE6D2 #9A9C9E"),
+    ("Art Deco", "#C9A23C #141516 #14606E #7E1F33 #EFE6D2 #2F6B5A"),
+    ("Fifties diner", "#7FD1C4 #E0525A #F4F4F0 #F5C6CB #F7E08A #33363A"),
+    ("Mid-century modern", "#C9972B #2F7F7F #C8643C #6C7B3A #EFE6D2 #6B4A38"),
+    ("Sixties pop", "#E8328C #F5D21E #1FA6D9 #EE6B1F #6DBF3C #6D4A9E"),
+    ("Seventies earth", "#C85A1E #D9A21E #6B4A28 #7E7A34 #E8D39A #9A3B22"),
+    ("Eighties neon", "#FF2E9A #1FD9D9 #7B3FE4 #F5F01E #2B6BFF #141516"),
+    ("Nineties grunge", "#5E6B4A #7E3B3F #4F5F73 #8A7A5A #33363A #B0A58A"),
+    ("Scandinavian", "#E8E4DA #8FA6B5 #C8A276 #5E6368 #D9A79A #93A98C"),
+)
+
+# the groups of themes, in the order of the list
+THEME_GROUPS = (("Nature", THEMES), ("Artists", ARTISTS), ("Periods", PERIODS))
+
 # the hue families of the harmonies: name, plural, hue in OKLCH, the lightness range of its members
 FAMILIES = (("red", "reds", 27.0, (0.0, 1.0)), ("orange", "oranges", 55.0, (0.55, 1.0)), ("yellow", "yellows", 95.0, (0.0, 1.0)),
             ("green", "greens", 140.0, (0.0, 1.0)), ("teal", "teals", 195.0, (0.0, 1.0)), ("blue", "blues", 258.0, (0.0, 1.0)),
@@ -279,7 +333,7 @@ FAMILIES = (("red", "reds", 27.0, (0.0, 1.0)), ("orange", "oranges", 55.0, (0.55
 @dataclass(frozen=True)
 class Swatch:
     name: str
-    group: str                  # "Nature", "Harmonies" or "Filaments"
+    group: str                  # "Nature", "Artists", "Periods", "Harmonies" or "Filaments"
     filaments: tuple            # from light to dark
 
 
@@ -398,7 +452,7 @@ def _of_count(pool: list, count: int, kind: str) -> list:
         by_hue = sorted(pool, key=lambda f: (is_neutral(f.color), 0 if is_neutral(f.color) else (oklch(f.color)[2] - 10) % 360,
                                              -oklab(f.color)[0], f.name))
         return [Swatch(f.name, "Filaments", (f,)) for f in by_hue]
-    made = [(name, "Nature", _theme(wishes, pool, count, kind)) for name, wishes in THEMES]
+    made = [(name, group, _theme(wishes, pool, count, kind)) for group, themes in THEME_GROUPS for name, wishes in themes]
     made += [(name, "Harmonies", taken) for name, taken in _harmonies(pool, count)]
     out, seen = [], set()
     for name, group, taken in made:
@@ -412,7 +466,7 @@ def _of_count(pool: list, count: int, kind: str) -> list:
 
 
 def swatches(filaments, count: int, kind: str, finish: str) -> SwatchList:
-    """Every swatch of `count` colors that the filaments of this finish and vividness make, nature first; nothing is drawn at
+    """Every swatch of `count` colors that the filaments of this finish and vividness make, nature, artists and periods first; nothing is drawn at
     random. When there is none of that count, those of the largest count that gives any."""
     pool = sorted((f for f in filaments if f.finish == finish and suits(f, kind)), key=lambda f: f.name)
     for n in range(count, 0, -1):

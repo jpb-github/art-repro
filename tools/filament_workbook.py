@@ -1,4 +1,4 @@
-"""Fills the filament workbook (examples/PLA_Filament_Colour_Database_v2.xlsx) from the open filament databases, one batch of
+"""Fills the filament workbook (app/assets/filament_database.xlsx) from the open filament databases, one batch of
 manufacturers at a time. Strategy: docs/superpowers/specs/2026-12-04-filament-database-strategy.md. Standard library only.
 
     python tools/filament_workbook.py <workbook> <data folder> <batch number>
