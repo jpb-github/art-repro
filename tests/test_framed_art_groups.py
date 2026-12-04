@@ -80,11 +80,12 @@ def test_an_invalid_field_opens_its_group_once(qapp):
 def test_the_group_of_the_top_shapes_shows_the_settings_of_the_chosen_shape_only(qapp):
     form = FramedArtTab().form
     form.set_open("Element top shapes", True)
-    lines = ("Oblique", "Facets", "Dome", "Funnel", "Border edge", "Bevel", "Follow", "Variation")
+    lines = ("Oblique", "Facets", "Dome", "Funnel", "Border edge", "Bevel", "Follow", "Dish", "Cups", "Cup depth", "Variation")
     shown = lambda: [t for t in lines if form.line_visible(t)]
     assert shown() == []
     for shape, expected in (("Oblique", ["Oblique", "Variation"]), ("Faceted", ["Facets", "Variation"]),
                             ("Rounded", ["Dome", "Variation"]), ("Funnel", ["Funnel", "Border edge", "Variation"]),
-                            ("Beveled", ["Bevel"]), ("Follow Map", ["Follow"]), ("Flat", [])):
+                            ("Beveled", ["Bevel"]), ("Follow Map", ["Follow"]), ("Dish", ["Dish", "Variation"]),
+                            ("Tube cluster", ["Cups", "Cup depth", "Variation"]), ("Flat", [])):
         form.set_value("top_shape", shape)
         assert shown() == expected and form.is_valid()

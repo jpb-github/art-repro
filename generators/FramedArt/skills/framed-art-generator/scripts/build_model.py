@@ -7,7 +7,8 @@ Usage: python build_model.py --width 300 --height 200 --border 18 --depth 50 --b
        --cell-outline smooth --fit -1 --rotation 15 --paving-seed 77120 --map-style "curved cuts" --map-order "neighbours close"
        --height-min 5 --height-max 25 --height-steps 3 --map-regions 8 --map-smoothness 30 --map-seed 9
        --top-shape faceted --top-angle 25 --top-facets 5 --top-cut-depth 6 --top-bulge 4 --top-edge-radius 1 --top-border 1.2
-       --top-depth 15 --top-border-edge flat --top-bevel 1 --top-follow 100 --top-seed 4 --out "frame.step"
+       --top-depth 15 --top-border-edge flat --top-bevel 1 --top-follow 100 --top-dish-depth 7 --top-rim 1.2 --top-cup-size 10
+       --top-wall 1.2 --top-cup-depth 12 --top-seed 4 --out "frame.step"
 
 All lengths and heights in mm, the coverage in % of the opening; x = width, y = depth with 0 at the front, z = up. An element is a
 solid named after its number ("Element 07"), or a flat face when its height is 0; it may stick out in front of the frame.

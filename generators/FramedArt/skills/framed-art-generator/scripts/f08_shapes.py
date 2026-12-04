@@ -12,7 +12,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from f03_paving import _spans, flatten
 from f05_elements import _place
-from f07_tops import BORDER_EDGES, CAP, SHAPES, cuts, dome, lean
+from f07_tops import BORDER_EDGES, CAP, SHAPES, cups, cuts, dome, lean, low_point, rounded
 
 FLAT = 0.01                       # below this height an element stays a face
 TOGETHER = 24                     # more shaped elements than this are built on several processes
@@ -21,7 +21,8 @@ THINNEST = 0.7                    # the border of a funnel is nowhere thinner th
 SHORT = 1e-3                      # a piece of an outline shorter than this is left out
 LATTICE = 2.0                     # mm between the control points of the surface of the map, more on a large frame
 
-FLOATS = ("top_angle", "top_cut_depth", "top_bulge", "top_edge_radius", "top_border", "top_depth", "top_bevel")
+FLOATS = ("top_angle", "top_cut_depth", "top_bulge", "top_edge_radius", "top_border", "top_depth", "top_bevel", "top_dish_depth",
+          "top_rim", "top_cup_size", "top_wall", "top_cup_depth")
 INTS = ("top_facets", "top_follow", "top_seed")
 
 
@@ -74,6 +75,16 @@ def good(solids, limit: float):
         return None
     s = solids[0]
     return s if s.isValid() and 0 < s.Volume() <= limit * 1.001 else None
+
+
+def volume_of(shape) -> float:
+    """The volume, precisely: Volume() of CadQuery can be 10 % off on the long curved walls of a cup."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    properties = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape.wrapped, properties, 1e-5, True)
+    return properties.Mass()
 
 
 def survives(solid) -> bool:
@@ -410,9 +421,11 @@ def _inset(wire, poly, distance: float, gap: float):
     if not found:
         return None
     largest = max(found, key=lambda w: cq.Face.makeFromWires(w).Area())
-    for points in (48, 96, 160):
+    length = largest.Length()
+    longer = (int(length / 2.5), int(length / 1.2))                    # a long outline needs more points to be followed closely
+    for points in (48, 96, 160, *(n for n in longer if n > 160)):
         smooth = spline_of(largest, points)
-        if _clearances(poly, _points(smooth, 500)).min() >= gap:
+        if _clearances(poly, _points(smooth, max(500, int(length)))).min() >= gap:
             return smooth
     return None
 
@@ -490,6 +503,206 @@ def funnel_top(element, pieces, settings):
     return None, ()
 
 
+# ---- dish ----
+
+RINGS = (0.06, 0.3, 0.55, 0.75, 0.9, 1.0)       # the outlines the surface of a dish goes through, as shares of its rim
+
+
+def _dish(wire, poly, height: float, rim: float, depth: float, lows):
+    """The prism of the wire hollowed inside a rim of this width, down to the first of the low points that allows it; None when
+    it cannot be made. The hollow is a smooth surface through copies of the rim's inner outline, shrunk towards the low point and
+    lowered as a parabola."""
+    import cadquery as cq
+
+    gap = THINNEST * rim
+    inner = _inset(wire, poly, rim, gap)
+    if inner is None:
+        return None
+    edge = _points(inner, 150)
+    area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(edge, edge[1:] + edge[:1]))) / 2
+    middle = (sum(x for x, _ in edge) / len(edge), sum(y for _, y in edge) / len(edge))
+    deepest, _ = _place(edge, middle)
+    flat = prism(wire, height)
+    for low in (*lows, deepest):
+        # the surface runs along the lines from the rim to the low point: they must stay inside, also where the outline is concave
+        between = [(low[0] + s * (x - low[0]), low[1] + s * (y - low[1])) for x, y in edge for s in RINGS[:-1]]
+        if _clearances(poly, between).min() < gap:
+            continue
+        rings = [inner.scale(s).translate(cq.Vector((1 - s) * low[0], (1 - s) * low[1], height - depth * (1 - s * s)))
+                 for s in RINGS]
+        hole = cq.Solid.makeLoft(rings, False)
+        hole = hole.fuse(cq.Solid.makeLoft([rings[-1], rings[-1].translate(cq.Vector(0, 0, 0.5))], True))
+        solid = good(flat.cut(hole).Solids(), flat.Volume())
+        # the bowl holds half of the prism over the rim; a cut can leave most of that without any error
+        if solid is not None and volume_of(flat) - volume_of(solid) >= 0.4 * area * depth and survives(solid):
+            return solid
+    return None
+
+
+def dish_top(element, pieces, settings):
+    asked = settings.top_rim
+    first = asked if element.room >= asked + 0.6 else min(asked, 0.5 * element.room)
+    depth = min(settings.top_dish_depth, CAP * element.height)
+    label = (element.label[0], -element.label[1])
+    low = low_point(settings.top_seed, element.number, label, max(element.room - first, 0.0))
+    poly = flatten(pieces, 48)
+    for wire, changed in outlines(pieces, element.room):
+        for rim in (first, 0.6 * first):
+            if rim < min(asked, 0.4):
+                continue
+            try:
+                solid = _dish(wire, poly, element.height, rim, depth, (low, label))
+            except Exception:
+                continue
+            if solid is not None:
+                notes = () if rim >= asked - 1e-9 and depth >= settings.top_dish_depth - 1e-9 else ("reduced",)
+                return solid, notes + (("outline",) if changed else ())
+    return None, ()
+
+
+# ---- tube cluster ----
+
+# (points of the spline of a mouth, size of the bottom as a share of the mouth, how far the mouth is drawn in, in walls): a cup
+# that fails is tried again with the next
+MOUTHS = ((36, 0.2, 0.0), (36, 0.2, 0.25), (30, 0.15, 0.45), (48, 0.25, 0.3), (20, 0.2, 0.6))
+
+
+def _drawn_in(points, by: float) -> list:
+    """The points of a closed line each moved `by` towards its inner side."""
+    if not by:
+        return list(points)
+    turn = 1 if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1])) > 0 else -1
+    out = []
+    for i, (x, y) in enumerate(points):
+        (ax, ay), (bx, by_) = points[i - 1], points[(i + 1) % len(points)]
+        length = math.hypot(bx - ax, by_ - ay) or 1.0
+        out.append((x - turn * by * (by_ - ay) / length, y + turn * by * (bx - ax) / length))
+    return out
+
+
+def _cup(cell, poly, wall: float, height: float, depth: float, points: int, scale: float, pull: float):
+    """(hole, volume of it under the top): the funnel of one cup, from its rounded mouth down to a small copy of it; None when it
+    would not keep the walls or comes out wrong."""
+    import cadquery as cq
+
+    through = _drawn_in(list(rounded(cell, points)), pull * wall)
+    mouth = cq.Wire.assembleEdges([cq.Edge.makeSpline([cq.Vector(x, y, 0) for x, y in through], periodic=True)])
+    rim = _points(mouth, 96)
+    # half of the wall between two cups is each one's: neither takes more than 30 % of its half
+    if _clearances(cell, rim).min() < -0.15 * wall or _clearances(poly, rim).min() < THINNEST * wall:
+        return None
+    area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(rim, rim[1:] + rim[:1]))) / 2
+    depth = min(depth, CAP * height, 1.8 * math.sqrt(area / math.pi))           # a narrow cup is shallower
+    (px, py), _ = _place(rim, (sum(x for x, _ in rim) / len(rim), sum(y for _, y in rim) / len(rim)))
+    between = [(x + t * (1 - scale) * (px - x), y + t * (1 - scale) * (py - y)) for x, y in rim for t in (0.25, 0.5, 0.75, 1.0)]
+    if _clearances(cell, between).min() < -0.15 * wall:
+        return None
+    top = mouth.translate(cq.Vector(0, 0, height))
+    low = mouth.scale(scale).translate(cq.Vector((1 - scale) * px, (1 - scale) * py, height - depth))
+    bowl = cq.Solid.makeLoft([low, top], True)
+    volume = volume_of(bowl)
+    if not bowl.isValid() or abs(volume / (area * depth * (1 + scale + scale * scale) / 3) - 1) > 0.05:
+        return None
+    return bowl.fuse(cq.Solid.makeLoft([top, mouth.translate(cq.Vector(0, 0, height + 0.5))], True)), volume
+
+
+def _cut_by(solid, holes, volume: float, slack: float):
+    """The solid with the holes cut out, when it is one valid solid that has lost their volume (a cut can fail without any
+    error); else None."""
+    left = solid.cut(*holes).Solids()
+    if len(left) != 1 or not left[0].isValid() or abs(volume_of(solid) - volume_of(left[0]) - volume) > slack:
+        return None
+    return left[0]
+
+
+def _cut_cups(flat, bowls, one_by_one: bool):
+    """(solid, cups cut): the prism with the cups; each of `bowls` is the list of the ways to make one cup. All at once when that
+    takes away what it should, else one at a time, each checked."""
+    if not one_by_one:
+        first = [ways[0] if ways[0] is not None else next((w for w in ways if w is not None), None) for ways in bowls]
+        first = [way for way in first if way is not None]
+        if first:
+            solid = _cut_by(flat, [hole for hole, _ in first], sum(v for _, v in first), 0.3 * min(v for _, v in first))
+            if solid is not None and len(first) == len(bowls):
+                return solid, len(first)
+    solid, done = flat, 0
+    for ways in bowls:
+        for way in ways:
+            if way is None:
+                continue
+            hole, volume = way
+            try:
+                after = _cut_by(solid, [hole], volume, 0.05 * volume)
+            except Exception:
+                continue
+            if after is None or (one_by_one and not survives(after)):
+                continue
+            solid, done = after, done + 1
+            break
+    return solid, done
+
+
+class _Ways:
+    """The ways to make one cup, each built when it is first asked for."""
+
+    def __init__(self, *args):
+        self.args, self.made = args, []
+
+    def __getitem__(self, i):
+        if i >= len(MOUTHS):
+            raise IndexError(i)
+        while len(self.made) <= i:
+            try:
+                self.made.append(_cup(*self.args, *MOUTHS[len(self.made)]))
+            except Exception:
+                self.made.append(None)
+        return self.made[i]
+
+
+def _inside(inner) -> list:
+    """The polygon of the inner outline of a tube cluster, in which its cups are shared out."""
+    return _points(inner, max(150, int(inner.Length() / 3)))
+
+
+def _cluster(wire, poly, element, wall: float, settings):
+    """(solid, cells, cups cut, limited) of the prism of the wire; None when there is no room for a cup or none can be cut."""
+    inner = _inset(wire, poly, wall, THINNEST * wall)
+    if inner is None:
+        return None
+    cells, limited = cups(settings.top_seed, element.number, _inside(inner), settings.top_cup_size, wall)
+    if not cells:
+        return None
+    flat = prism(wire, element.height)
+    bowls = [_Ways(cell, poly, wall, element.height, settings.top_cup_depth) for cell in cells]
+    for one_by_one in (False, True):                        # when the whole does not come back from STEP: each cup checked so
+        solid, done = _cut_cups(flat, bowls, one_by_one)
+        if done and (one_by_one or survives(solid)):
+            return solid, cells, done, limited
+    return None
+
+
+def _walls_of(element, settings):
+    """The widths to try for the walls of an element."""
+    asked = settings.top_wall
+    first = asked if element.room >= asked + 0.6 else min(asked, 0.5 * element.room)
+    return [wall for wall in (first, 0.6 * first) if wall >= min(asked, 0.4)]
+
+
+def cluster_top(element, pieces, settings):
+    poly = flatten(pieces, 48)
+    for wire, changed in outlines(pieces, element.room):
+        for wall in _walls_of(element, settings):
+            try:
+                made = _cluster(wire, poly, element, wall, settings)
+            except Exception:
+                continue
+            if made is not None:
+                solid, cells, done, limited = made
+                notes = () if done == len(cells) and not limited and wall >= settings.top_wall - 1e-9 else ("reduced",)
+                return solid, notes + (("outline",) if changed else ())
+    return None, ()
+
+
 # ---- one element ----
 
 class Tops:
@@ -515,7 +728,8 @@ class Tops:
                     solid, notes = follow_top(element, pieces, self.settings, self.surface)
                 else:
                     make = {"oblique": cut_top, "faceted": cut_top, "rounded": rounded_top, "beveled": beveled_top,
-                            "funnel": funnel_top}[shape]
+                            "funnel": funnel_top, "dish": dish_top,
+                            "tube cluster": cluster_top}[shape]
                     solid, notes = make(element, pieces, self.settings)
             except Exception:                                          # whatever OpenCascade cannot do on this outline
                 solid, notes = None, ()

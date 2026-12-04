@@ -238,7 +238,8 @@ def height_map_of(p: Mapping) -> HeightMap:
 
 # the parameters of the top shapes of the elements; the same names on the command line of the 3D model (_ become -)
 TOP_KEYS = ("top_shape", "top_angle", "top_facets", "top_cut_depth", "top_bulge", "top_edge_radius", "top_border", "top_depth",
-            "top_border_edge", "top_bevel", "top_follow", "top_seed")
+            "top_border_edge", "top_bevel", "top_follow", "top_dish_depth", "top_rim", "top_cup_size", "top_wall",
+            "top_cup_depth", "top_seed")
 
 
 def elements_of(p: Mapping) -> tuple[Element, ...]:
@@ -277,6 +278,14 @@ def _top_params() -> tuple[Param, ...]:
             number("top_bevel", "Bevel", "float", 1, 0.2, 5, "size of the bevel of the rim, mm", "Bevel", "Size mm", "beveled"),
             number("top_follow", "Follow", "int", 100, 1, 100, "100: the top is the surface of the height map; less: nearer flat",
                    "Follow", "Percent", "follow map"),
+            number("top_dish_depth", "Dish depth", "float", 7, 0.5, 100, "how deep the hollow goes, mm", "Dish", "Depth mm", "dish"),
+            number("top_rim", "Dish rim", "float", 1.2, 0.4, 10, "width of the flat rim around the hollow, mm", "Dish", "Rim mm",
+                   "dish"),
+            number("top_cup_size", "Cup size", "float", 10, 3, 40, "about how wide a cup is, mm", "Cups", "Size mm", "tube cluster"),
+            number("top_wall", "Cup wall", "float", 1.2, 0.4, 5, "width of the walls around and between the cups, mm", "Cups",
+                   "Wall mm", "tube cluster"),
+            number("top_cup_depth", "Cup depth", "float", 12, 1, 100, "how deep a cup goes at most, mm; a narrow one is shallower",
+                   "Cup depth", "Max mm", "tube cluster"),
             number("top_seed", "Tops seed", "int", 0, 0, SEEDS - 1,
                    "the number of the random draw of the tops: type an old one to get them back", "Variation", "Seed",
                    "|".join(tops.RANDOM_SHAPES)))

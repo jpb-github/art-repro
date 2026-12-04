@@ -642,6 +642,25 @@ def test_new_tops_is_for_the_random_shapes_and_its_seed_behaves_like_the_others(
     assert again.form.params()["top_seed"] == 9
 
 
+@pytest.mark.parametrize("shape, name", [("Dish", "top_rim"), ("Tube cluster", "top_cup_size")])
+def test_dish_and_tube_cluster_draw_new_tops_and_check_their_own_settings(qapp, shape, name):
+    tab = FramedArtTab()
+    asked = []
+    tab.generate_requested.connect(lambda part, params: asked.append((part, params)))
+    tab.form.set_value("top_shape", shape)
+    assert tab.tops_button.isEnabled()
+    seed = tab.form.params()["top_seed"]
+    tab.tops_button.click()
+    assert tab.form.params()["top_seed"] != seed
+    tab.form.set_value(name, "0.1")
+    assert not tab.model_button.isEnabled() and tab.form.field_error(name)
+    tab.form.set_value(name, "5")
+    tab.model_button.click()
+    part, params = asked[-1]
+    assert params["top_shape"] == shape.lower() and params[name] == 5
+    assert part.output_names(params)[0].endswith("-%d.step" % params["top_seed"])
+
+
 def test_a_bad_tops_seed_blocks_only_a_shape_that_uses_it(qapp):
     tab = FramedArtTab()
     tab.form.set_value("top_shape", "Oblique")

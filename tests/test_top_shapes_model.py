@@ -2,6 +2,7 @@
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -266,3 +267,154 @@ def test_a_border_too_wide_for_the_elements_is_reduced_and_counted(tmp_path):
     check_elements(built, loose_outline=1.6)
     n, reduced, flat, _ = built.report
     assert reduced + flat > n / 2
+
+
+# ---- dish ----
+
+@pytest.mark.parametrize("paving", PAVINGS)
+def test_dish_tops(tmp_path, paving):
+    built = Built(tmp_path, {**PAVINGS[paving], "top_shape": "dish", "top_seed": "9"})
+    shares = check_elements(built, loose_outline=1.6)
+    n, reduced, flat, _ = built.report
+    assert n == len(built.elements) and flat <= max(1, n // 8)
+    hollow = [e for e, share in zip(built.elements, shares) if share < 0.999]
+    assert len(hollow) >= n - flat
+    widths = []
+    for e in hollow:
+        near = [walls(built, e, below) for below in (0.02, 0.6, 2.0)]
+        assert near[0] is not None and all(w is None or w > 0.2 for w in near), (e.number, near)     # never through the side walls
+        assert walls(built, e, min(7, 0.7 * e.height) + 0.05) is None, e.number                     # no deeper than asked
+        widths.append(near[0])
+    widths.sort()
+    print("rim widths", paving, [round(w, 2) for w in widths[:5]], round(widths[len(widths) // 2], 2))
+    assert widths[0] > 0.7 * 1.2 - 0.02 and widths[len(widths) // 2] < 1.35
+
+
+def test_a_dish_is_a_smooth_hollow_as_deep_as_asked(tmp_path):
+    built = Built(tmp_path, {"top_shape": "dish", "cells": "12", "height_min": "20", "height_max": "20", "top_dish_depth": "6"})
+    check_elements(built, loose_outline=1.6)
+    assert built.report[1:3] == (0, 0)
+    for e in built.elements:                                         # there at nearly 6 mm under the rim, gone just below
+        assert walls(built, e, 5.5) is not None and walls(built, e, 6.05) is None, e.number
+        assert any(f.geomType() == "BSPLINE" and f.BoundingBox().ylen > 5 for f in built.solid(e).Faces()), e.number
+
+
+def test_a_deeper_dish_takes_more_and_another_seed_gives_another_hollow(tmp_path):
+    kept = []
+    for depth, seed in (("2", "1"), ("100", "1"), ("100", "2")):
+        built = Built(tmp_path, {"top_shape": "dish", "top_dish_depth": depth, "top_seed": seed})
+        check_elements(built, loose_outline=1.6)
+        kept.append([round(built.solid(e).Volume(), 3) for e in built.elements])
+    assert sum(kept[1]) < sum(kept[0]) - 10 and kept[1] != kept[2]
+
+
+def test_a_rim_too_wide_for_the_elements_is_reduced_and_counted(tmp_path):
+    built = Built(tmp_path, {"top_shape": "dish", "top_rim": "10", "cells": "60", "cell_randomness": "100"})
+    check_elements(built, loose_outline=1.6)
+    n, reduced, flat, _ = built.report
+    assert reduced + flat > n / 2
+
+
+@pytest.mark.parametrize("shape", ["dish", "tube cluster"])
+def test_dish_and_cluster_elements_of_no_height_stay_faces(tmp_path, shape):
+    built = Built(tmp_path, {"top_shape": shape, "height_min": "0", "height_max": "0"})
+    assert all(not built.shape(e).Solids() for e in built.elements) and built.report == (len(built.elements), 0, 0, 0)
+
+
+# ---- tube cluster ----
+
+def section(built, e, below):
+    """(outer wire, the wires of the holes) of the section of an element `below` under its top."""
+    s = built.solid(e)
+    c = s.BoundingBox().center
+    plane = cq.Face.makePlane(4000, 4000, cq.Vector(c.x, built.frame.backing_y - e.height + below, c.z), cq.Vector(0, 1, 0))
+    (face,) = s.intersect(plane).Faces()                          # one piece: no wall is cut through
+    return face.outerWire(), face.innerWires()
+
+
+def thinnest(outer, holes):
+    """The narrowest wall of a section: around the cups or between two of them."""
+    boxes = [h.BoundingBox() for h in holes]
+    found = [outer.distance(h) for h in holes]
+    for i, a in enumerate(boxes):
+        for j in range(i + 1, len(holes)):
+            b = boxes[j]
+            if a.xmin < b.xmax + 3 and b.xmin < a.xmax + 3 and a.zmin < b.zmax + 3 and b.zmin < a.zmax + 3:
+                found.append(holes[i].distance(holes[j]))
+    return min(found)
+
+
+@pytest.mark.parametrize("paving", PAVINGS)
+def test_tube_cluster_tops(tmp_path, paving):
+    built = Built(tmp_path, {**PAVINGS[paving], "top_shape": "tube cluster", "top_seed": "9"})
+    shares = check_elements(built, loose_outline=1.6)
+    n, reduced, flat, _ = built.report
+    assert n == len(built.elements) and flat <= max(1, n // 8) and reduced <= n // 3
+    hollow = [e for e, share in zip(built.elements, shares) if share < 0.999]
+    assert len(hollow) >= n - flat
+    widths, cups = [], 0
+    for e in hollow:
+        outer, holes = section(built, e, 0.02)
+        assert holes, e.number
+        cups += len(holes)
+        widths.append(thinnest(outer, holes))
+        assert walls(built, e, min(12, 0.7 * e.height) + 0.05) is None, e.number                  # no deeper than asked
+    widths.sort()
+    print("walls", paving, cups, "cups in", len(hollow), [round(w, 2) for w in widths[:5]], round(widths[len(widths) // 2], 2))
+    assert widths[0] > 0.7 * 1.2 - 0.02
+
+
+def cells_of(shapes, e, settings):
+    """The cells the cups of an element should come from, on its exact outline and with the first width of wall."""
+    pieces = shapes.local(e.pieces)
+    wall = shapes._walls_of(e, settings)[0]
+    inner = shapes._inset(shapes.wire_of(pieces), shapes.flatten(pieces, 48), wall, shapes.THINNEST * wall)
+    return shapes.cups(settings.top_seed, e.number, shapes._inside(inner), settings.top_cup_size, wall)[0]
+
+
+def test_every_cup_asked_for_is_cut_and_smaller_cups_are_more(tmp_path):
+    sys.path.insert(0, str(SCRIPT.parent))
+    import f08_shapes
+    counts = []
+    for size in ("14", "7"):
+        built = Built(tmp_path, {"top_shape": "tube cluster", "top_cup_size": size, "cells": "8", "height_min": "15",
+                                 "height_max": "25"})
+        check_elements(built, loose_outline=1.6)
+        assert built.report[1:3] == (0, 0)
+        settings = type("Settings", (), built.params)
+        found = [len(section(built, e, 0.3)[1]) for e in built.elements]
+        asked = [len(cells_of(f08_shapes, e, settings)) for e in built.elements]
+        assert found == asked and min(found) >= 1
+        counts.append(sum(found))
+    assert counts[1] > 1.8 * counts[0]
+
+
+@pytest.mark.parametrize("raw", [{"top_cup_size": "40", "top_wall": "5", "top_cup_depth": "100"},
+                                 {"top_wall": "5", "cells": "60", "cell_randomness": "100", "height_min": "2", "height_max": "8"}])
+def test_cluster_settings_too_large_for_the_elements_leave_something_valid(tmp_path, raw):
+    built = Built(tmp_path, {"top_shape": "tube cluster", **raw})
+    check_elements(built, loose_outline=1.6)
+    n, reduced, flat, _ = built.report
+    print("large", n, reduced, flat)
+    if "top_cup_size" in raw:
+        assert all(len(section(built, e, 0.3)[1]) <= 1 for e in built.elements if built.solid(e).Volume() > 0 and
+                   built.solid(e).Volume() < 0.999 * footprint(e.pieces)[0] * e.height)
+    else:
+        assert reduced + flat > 0
+
+
+def test_very_many_cups_are_built_larger_and_counted(tmp_path):
+    started = time.monotonic()
+    built = Built(tmp_path, {"top_shape": "tube cluster", "top_cup_size": "3", "width": "900mm", "height": "600mm", "cells": "4"})
+    print("very many cups: %.0f s" % (time.monotonic() - started))
+    check_elements(built, loose_outline=1.6)
+    n, reduced, flat, _ = built.report
+    assert reduced == n and flat == 0
+    assert all(80 < len(section(built, e, 0.3)[1]) <= 150 for e in built.elements)
+
+
+def test_a_dish_that_must_be_shallower_than_asked_is_counted(tmp_path):
+    built = Built(tmp_path, {"top_shape": "dish", "top_dish_depth": "7", "cells": "8", "height_min": "6", "height_max": "6"})
+    check_elements(built, loose_outline=1.6)
+    n, reduced, flat, _ = built.report
+    assert reduced == n and flat == 0
