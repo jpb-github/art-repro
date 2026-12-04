@@ -67,8 +67,9 @@ def _inside(outline: np.ndarray, points: np.ndarray) -> np.ndarray:
     return np.where((crosses & (x < at)).sum(1) % 2 == 1, away, -away)
 
 
-def _skin(body: Body) -> np.ndarray:
-    """Points on the sides and the top of the straight body, from its axis."""
+def _skin(body: Body, under: tuple = ()) -> np.ndarray:
+    """Points on the sides and the top of the straight body, from its axis. under: more rows of the sides, this far below the
+    top."""
     outline = np.array(body.outline)
     ring = []
     for a, b in zip(outline, np.roll(outline, -1, axis=0)):
@@ -76,6 +77,7 @@ def _skin(body: Body) -> np.ndarray:
         ring.append(a + (b - a) * (np.arange(n) / n)[:, None])
     ring = np.concatenate(ring)
     levels = np.linspace(0, body.top, max(4, math.ceil(body.top / UP)) + 1)[1:]
+    levels = np.concatenate((levels, [body.top - u for u in under if u < body.top]))
     sides = np.concatenate([np.column_stack((ring, np.full(len(ring), z))) for z in levels])
     (x0, y0), (x1, y1) = outline.min(0), outline.max(0)
     gx, gy = np.meshgrid(np.arange(x0 + OVER / 2, x1, OVER), np.arange(y0 + OVER / 2, y1, OVER))
@@ -86,17 +88,29 @@ def _skin(body: Body) -> np.ndarray:
 
 
 class _Placed:
-    """A body with the arc it has for now."""
+    """A body with the arc, and the profile (f13_shaping.py), it has for now."""
 
-    def __init__(self, body: Body):
+    def __init__(self, body: Body, under: tuple = ()):
         self.body = body
         self.outline = np.array(body.outline)
-        self.skin = _skin(body)
+        self.skin = _skin(body, under)
         self.set(None)
 
-    def set(self, arc):
+    def widths(self, z: np.ndarray) -> np.ndarray:
+        """The width of the profile at these heights, as a share of the foot's."""
+        top = max(self.body.top, self.body.height, 1e-9)
+        levels = np.linspace(0, top, 801)
+        if self._widths is None:
+            self._widths = np.array([self.profile.width(h / max(self.body.height, 1e-9)) for h in levels])
+        return np.interp(z, levels, self._widths)
+
+    def set(self, arc, profile=None):
         self.arc = arc
+        self.profile = None if profile is None or profile.plain else profile
+        self._widths = None
         points = self.skin
+        if self.profile is not None:
+            points = points * np.column_stack((self.widths(points[:, 2]),) * 2 + (np.ones(len(points)),))
         if arc is not None:
             along = points[:, 0] * arc.ux + points[:, 1] * arc.uy
             across = points[:, 1] * arc.ux - points[:, 0] * arc.uy
@@ -122,7 +136,9 @@ class _Placed:
         deep = (p[:, 2] > SLACK) & (p[:, 2] < self.body.top - SLACK)
         if not deep.any():
             return False
-        return bool((_inside(self.outline, p[deep, :2]) > SLACK).any())
+        p = p[deep]
+        wide = np.ones(len(p)) if self.profile is None else self.widths(p[:, 2])
+        return bool((_inside(self.outline, p[:, :2] / wide[:, None]) * wide > SLACK).any())
 
 
 def _in_frame(cloud: np.ndarray, opening, side_depth: float) -> bool:

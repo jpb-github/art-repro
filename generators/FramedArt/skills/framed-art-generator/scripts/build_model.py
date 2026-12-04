@@ -11,10 +11,14 @@ Usage: python build_model.py --width 300 --height 200 --border 18 --depth 50 --b
        --top-wall 1.2 --top-cup-depth 12 --top-seed 4 --curving off --curve-amount 30 --curve-randomness 50 --curve-seed 0
        --out "frame.step" [--paint=<JSON: filaments, backing, backing_name, by, order, style, regions, seed, curve>]
        [--frame-color="dark wood"]
+       [--shaping on --waist-level 50 --waist-amount 30 --shape-top 120 --shape-randomness 30 --shape-seed 0]
 
 With --paint every element has the color of its filament (f12_colors.py, a copy of core/colors.py), the backing that of its paint,
 and a list "<name> colors.csv" says which element is printed in which. --frame-color (white, black, light wood, dark wood) colors
 the four sides.
+
+With --curving on the elements are bent round arcs (f09 to f11), with --shaping on they get a waist and a top (f13_shaping.py,
+a copy of core/shaping.py; f14_waisting.py decides who gets how much); both together: shaped square to the curved middle line.
 
 All lengths and heights in mm, the coverage in % of the opening; x = width, y = depth with 0 at the front, z = up. An element is a
 solid named after its number ("Element 07"), or a flat face when its height is 0; it may stick out in front of the frame.
@@ -37,7 +41,8 @@ from f06_request import ERRORS, add_arguments, backing_paint, colored, plan, wri
 from f07_tops import REPORT
 from f08_shapes import Tops, add_arguments as add_top_arguments, build_all, place
 from f09_curves import CHOICES, REPORT as CURVES_REPORT
-from f11_bend import curve_all
+from f11_bend import transform_all
+from f13_shaping import CHOICES as SHAPING, REPORT as SHAPES_REPORT
 
 SIDE_COLOR, BACKING_COLOR = (0.72, 0.53, 0.35), (0.87, 0.77, 0.60)
 ELEMENT_COLOR = (0.90, 0.50, 0.40)
@@ -47,6 +52,13 @@ def add_curve_arguments(ap) -> None:
     ap.add_argument("--curving", required=True, choices=CHOICES)
     for name in ("--curve-amount", "--curve-randomness", "--curve-seed"):
         ap.add_argument(name, type=int, required=True)
+
+
+def add_shaping_arguments(ap) -> None:
+    ap.add_argument("--shaping", default="off", choices=SHAPING)
+    for name, default in (("--waist-level", 50), ("--waist-amount", 30), ("--shape-top", 120), ("--shape-randomness", 30),
+                          ("--shape-seed", 0)):
+        ap.add_argument(name, type=int, default=default)
 
 
 def build_solids(f) -> dict:
@@ -102,8 +114,11 @@ def write_step(f, elements, tops, settings, out: Path, filaments: tuple = (), fr
     for _, notes in built:
         for note in set(notes):
             counts[note] += 1
-    if settings.curving == "on":
-        shapes, counts["less"], counts["straight"] = curve_all(shapes, elements, settings, f)
+    shaping = getattr(settings, "shaping", "off")
+    if settings.curving == "on" or shaping == "on":
+        settings.shaping = shaping
+        shapes, transformed = transform_all(shapes, elements, settings, f)
+        counts.update(transformed)
     painted = [color_of(x.color) for x in filaments] if filaments else [cq.Color(*ELEMENT_COLOR)] * len(elements)
     for e, shape, color in zip(elements, shapes, painted):
         assembly.add(cq.Workplane().add(place(f, shape)), name="Element %0*d" % (digits, e.number), color=color)
@@ -113,12 +128,17 @@ def write_step(f, elements, tops, settings, out: Path, filaments: tuple = (), fr
     return counts
 
 
-def main(argv=None) -> int:
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_arguments(ap)
     add_top_arguments(ap)
     add_curve_arguments(ap)
-    args = ap.parse_args(argv)
+    add_shaping_arguments(ap)
+    return ap
+
+
+def main(argv=None) -> int:
+    args = parser().parse_args(argv)
     try:
         frame, contour, _, elements, height_map = plan(args)
     except ERRORS as e:
@@ -135,6 +155,8 @@ def main(argv=None) -> int:
             args.top_shape, len(elements), counts["reduced"], counts["flat"], counts["outline"]))
     if args.curving == "on":
         print(CURVES_REPORT % (len(elements), counts["less"], counts["straight"]))
+    if args.shaping == "on":
+        print(SHAPES_REPORT % (len(elements), counts["small top"], counts["small waist"]))
     print("OK")
     return 0
 

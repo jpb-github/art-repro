@@ -105,7 +105,7 @@ def seed_of(tab):
 
 
 def test_a_new_seed_at_each_launch_and_on_new_shape_and_it_is_on_screen(qapp, monkeypatch):
-    draws = iter([111, 9, 8, 7, 3, 5, 222, 9, 8, 7, 3, 5, 222, 333])  # contour, paving, heights, tops, curves, colors; clicks
+    draws = iter([111, 9, 8, 7, 3, 5, 4, 222, 9, 8, 7, 3, 5, 4, 222, 333])  # contour, paving, heights, tops, curves, colors; clicks
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     assert seed_of(tab) == 111 and tab.form.widget("seed").text() == "111"
@@ -231,7 +231,7 @@ def test_the_placed_paving_is_shown_and_counted(qapp):
 
 
 def test_new_paving_draws_a_seed_unless_one_was_typed_since_the_last_press(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 3, 5, 41, 77, 88])       # launch: contour, paving, heights, tops, curves, colors; presses
+    draws = iter([1, 41, 7, 6, 3, 5, 4, 41, 77, 88])       # launch: contour, paving, heights, tops, curves, colors; presses
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     contour = tab.view.beziers()
@@ -286,7 +286,7 @@ def test_an_invalid_form_disables_new_paving_and_keeps_the_cells_for_later(qapp)
 
 
 def test_the_paving_seed_is_drawn_at_launch_not_remembered_and_kept_by_reset(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 3, 5, 2, 42, 7, 6, 3, 5])
+    draws = iter([1, 41, 7, 6, 3, 5, 4, 2, 42, 7, 6, 3, 5, 4])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     tab.form.widget("cells").setText("30")
@@ -458,7 +458,7 @@ def test_the_map_is_computed_only_when_it_changes(qapp, monkeypatch):
 
 
 def test_new_heights_redraws_the_map_only_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 3, 5, 7, 99, 2, 42, 8, 6, 3, 5])
+    draws = iter([1, 41, 7, 6, 3, 5, 4, 7, 99, 2, 42, 8, 6, 3, 5, 4])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     contour, before = tab.view.beziers(), tab.view.height_map()
@@ -618,7 +618,7 @@ def test_the_numbers_are_written_in_the_elements_on_screen(qapp, shade):
 # ---- the top shapes ----
 
 def test_new_tops_is_for_the_random_shapes_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 3, 5, 6, 55, 2, 42, 8, 9, 3, 5])
+    draws = iter([1, 41, 7, 6, 3, 5, 4, 6, 55, 2, 42, 8, 9, 3, 5, 4])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     asked = []

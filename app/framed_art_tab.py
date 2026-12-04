@@ -37,7 +37,7 @@ from core.tops import RANDOM_SHAPES
 HINT = ("A wooden frame with room behind its backing for the electronics; the red contour bounds the paving. All dimensions "
         "in mm. 2D view saves an SVG at true size, 3D model a STEP file.")
 NO_VIEW = "Nothing to draw: the form has an error."
-SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed", "curve_seed", "color_seed")
+SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed", "curve_seed", "color_seed", "shape_seed")
 SAMPLE_FILAMENTS = Path(__file__).resolve().parent / "assets" / "filaments.csv"
 MAP_SHAPE = ("width", "height", "border", "segments", "coverage", "randomness", "seed")      # the contour the map fills
 SLOW_CELLS = {True: 0, False: 100}           # loose (True) or fitted cells: above this number they are computed beside the window
@@ -130,6 +130,8 @@ class FramedArtTab(QWidget):
         self.tops_button.setToolTip("Draw a new random seed for the top shapes (3D model only)")
         self.curves_button = QPushButton("New curves")
         self.curves_button.setToolTip("Draw a new random seed for the curving of the elements (3D model only)")
+        self.waists_button = QPushButton("New waists")
+        self.waists_button.setToolTip("Draw a new random seed for the shaping of the elements (3D model only)")
         self.colors_button = QPushButton("New colors")
         self.colors_button.setToolTip("Draw a new random seed for the color map")
         self.front_button = QPushButton("2D view")
@@ -175,7 +177,7 @@ class FramedArtTab(QWidget):
         right.addWidget(self.view, 1)
         right.addWidget(self.summary_label)
         # under the view: the buttons that draw it again, and below them those for the 3D model only
-        for row in ((self.shape_button, self.paving_button, self.heights_button), (self.tops_button, self.curves_button, self.colors_button)):
+        for row in ((self.shape_button, self.paving_button, self.heights_button), (self.tops_button, self.curves_button, self.waists_button, self.colors_button)):
             draws = QHBoxLayout()
             draws.setSpacing(10)
             draws.addStretch(1)
@@ -215,6 +217,7 @@ class FramedArtTab(QWidget):
         self.heights_button.clicked.connect(lambda: self.new_seed("map_seed"))
         self.tops_button.clicked.connect(lambda: self.new_seed("top_seed"))
         self.curves_button.clicked.connect(lambda: self.new_seed("curve_seed"))
+        self.waists_button.clicked.connect(lambda: self.new_seed("shape_seed"))
         self.colors_button.clicked.connect(lambda: self.new_seed("color_seed"))
         for toggle, shade in ((self.map_toggle, "map"), (self.elements_toggle, "elements"), (self.colors_toggle, "colors")):
             toggle.toggled.connect(lambda on, shade=shade: self.view.set_shade(shade) if on else None)
@@ -266,6 +269,7 @@ class FramedArtTab(QWidget):
         shape = str(self.form.raw()["top_shape"]).lower()
         self.tops_button.setEnabled(self.form.is_valid() and shape in RANDOM_SHAPES)
         self.curves_button.setEnabled(self.form.is_valid() and str(self.form.raw()["curving"]).lower() == "on")
+        self.waists_button.setEnabled(self.form.is_valid() and str(self.form.raw()["shaping"]).lower() == "on")
         params = self.form.params()
         paint = paint_of(params) if params else None
         self.colors_button.setEnabled(bool(paint) and paint["by"] == "color map" and len(colors.decode_filaments(paint["filaments"])) > 1)

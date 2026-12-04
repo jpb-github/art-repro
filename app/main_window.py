@@ -27,6 +27,7 @@ from core.catalogue import Part, drawer_block_hardware, drawer_block_pieces, get
 from core.cutsheet import build_cutsheet
 from core.jobs import JobResult, JobService
 from core.curves import note_of as curves_note
+from core.shaping import note_of as shapes_note
 from core.tops import note_of as tops_note
 
 MAX_LOG_LINES = 5000
@@ -354,7 +355,7 @@ class MainWindow(QMainWindow):
         for path in written:
             self.append_log("Saved %s" % path)
         log = self.last_result.run.log if self.last_result.run else ""
-        for note in filter(None, (tops_note(log), curves_note(log))):          # what could not be done as asked
+        for note in filter(None, (tops_note(log), curves_note(log), shapes_note(log))):          # what could not be done as asked
             self.show_status("%s. %s" % (self.statusBar().currentMessage(), note))
             self.append_log(note)
         return written

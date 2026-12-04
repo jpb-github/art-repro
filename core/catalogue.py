@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import colors, curves, drawer_rules, drawer_view, elements, frame_contour, frame_paving, frame_rules, height_map, tops
+from core import colors, curves, drawer_rules, drawer_view, elements, frame_contour, frame_paving, frame_rules, height_map, shaping, tops
 from core.drawer_rules import DrawerError, Hardware, Piece
 from core.elements import Element
 from core.frame_contour import Contour, ContourError
@@ -246,6 +246,8 @@ TOP_KEYS = ("top_shape", "top_angle", "top_facets", "top_cut_depth", "top_bulge"
 
 # the parameters of the transformation "Curving"; the same names on the command line of the 3D model (_ become -)
 CURVE_KEYS = ("curving", "curve_amount", "curve_randomness", "curve_seed")
+# and of "Shaping"; on the command line only when it is on
+SHAPING_KEYS = ("shaping", "waist_level", "waist_amount", "shape_top", "shape_randomness", "shape_seed")
 
 
 # the parameters of the colors; "swatch" is the name of the chosen swatch and "swatch_filaments" what the app found under it
@@ -338,6 +340,24 @@ def _curve_params() -> tuple[Param, ...]:
                    "the number of the random draw of the curves: type an old one to get them back", "Bend variation", "Seed"))
 
 
+def _shaping_params() -> tuple[Param, ...]:
+    def number(name, label, default, lo, hi, help, row=None, short=None):
+        return Param(name, label, "int", default, min=lo, max=hi, help=help, row=row, short=short, when="shaping=on")
+    return (Param("shaping", "Shaping", "choice", "off", choices=shaping.CHOICES,
+                  help="pinch every element into a waist and widen it again to its top; after curving"),
+            number("waist_level", "Waist level %", 50, 0, 100,
+                   "height of the waist, in % of the element's height; 0: only growing; 100: only narrowing to the top", "Waist",
+                   "Level %"),
+            number("waist_amount", "Waist narrowing %", 30, 5, 60, "how much narrower the element is at its waist, in %", "Waist",
+                   "Narrow %"),
+            number("shape_top", "Top size %", 120, 50, 180,
+                   "width at the top, in % of the foot; limited so that it runs into nothing"),
+            number("shape_randomness", "Waist randomness", 30, 0, 100,
+                   "0: all the same; more: level, waist and top size vary by up to that share", "Waist variation", "Random"),
+            number("shape_seed", "Shaping seed", 0, 0, SEEDS - 1,
+                   "the number of the random draw of the waists: type an old one to get them back", "Waist variation", "Seed"))
+
+
 def _color_params() -> tuple[Param, ...]:
     on = "colors=on"
     several = on + "&color_count=2|3|4|5|6"
@@ -419,12 +439,12 @@ def _frame_params() -> tuple[Param, ...]:
                   help="0: hard steps between regions; 100: transitions about as wide as a region", row="Blend", short="Smooth"),
             Param("map_seed", "Height seed", "int", 0, min=0, max=SEEDS - 1,
                   help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"),
-            *_top_params(), *_curve_params(), *_color_params())
+            *_top_params(), *_curve_params(), *_shaping_params(), *_color_params())
 
 
 # the groups of the form of the framed art
 FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
-                  ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS), ("Colors", COLOR_KEYS))
+                  ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS + SHAPING_KEYS), ("Colors", COLOR_KEYS))
 
 
 def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str], keys: tuple = ()) -> Part:
@@ -447,7 +467,8 @@ def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str
             opts.append("--frame-color=" + p["frame_color"])
         for k in FRAME_LENGTHS:
             opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
-        for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys:
+        shaped = keys and p["shaping"] == "on"
+        for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys + (SHAPING_KEYS if shaped else ()):
             opts += ["--" + k.replace("_", "-"), "%g" % p[k] if isinstance(p[k], float) else str(p[k])]
         return (*opts, "--out", _out(o, names(p)[0]))
 
@@ -470,8 +491,9 @@ PARTS: dict[str, Part] = {p.key: p for p in (
     _framed_art("framed_art_front", "Framed Art front view", "build_front_view.py",
                 lambda p: "Framed Art front %s seed %s.svg" % (_size(p, "width", "height"), _draws(p))),
     _framed_art("framed_art_model", "Framed Art 3D model", "build_model.py",
-                lambda p: "Framed Art %s seed %s-%d%s.step" % (_size(p, "width", "height", "depth"), _draws(p), p["top_seed"],
-                                                               "-%d" % p["curve_seed"] if p["curving"] == "on" else ""),
+                lambda p: "Framed Art %s seed %s-%d%s%s.step" % (_size(p, "width", "height", "depth"), _draws(p), p["top_seed"],
+                                                                 "-%d" % p["curve_seed"] if p["curving"] == "on" else "",
+                                                                 "-%d" % p["shape_seed"] if p["shaping"] == "on" else ""),
                 keys=TOP_KEYS + CURVE_KEYS))}
 
 

@@ -17,7 +17,7 @@ SQUARE = ((-10, -8), (10, -8), (10, 8), (-10, 8))
 def test_the_parameters_and_their_defaults():
     p = MODEL.normalise({})
     assert CURVE_KEYS == tuple(DEFAULTS) and {k: p[k] for k in CURVE_KEYS} == DEFAULTS
-    assert dict(MODEL.sections)["Transformation"] == CURVE_KEYS
+    assert dict(MODEL.sections)["Transformation"][:len(CURVE_KEYS)] == CURVE_KEYS
 
 
 @pytest.mark.parametrize("name, bad", [("curve_amount", "0"), ("curve_amount", "61"), ("curve_randomness", "101"),
