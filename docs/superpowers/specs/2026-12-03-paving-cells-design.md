@@ -17,7 +17,7 @@ one cell near the centre, then layers around it until they reach the contour.
 
 - About a chosen number of cells; their average area is the contour area divided by that number.
 - Cell shape generated like the contour: a base number of segments and a randomness, smooth or geometric.
-- A "fit" value chooses between fitted cells and loose cells with a minimum space.
+- A "fit" value chooses between fitted cells and loose cells with a space up to that value.
 - A layer rotation from straight rays to turned layers.
 - Live in the front view; saved in the SVG and the STEP.
 
@@ -33,7 +33,7 @@ Extrusion, hollowing, print files, LED positions, editing single cells, cutting 
 | `cell_segments` | Cells / Segments | 6 | 3 to 16 | base number of segments of a cell |
 | `cell_randomness` | Cells / Random | 40 | 0 to 100 | irregularity of shapes, sizes and positions |
 | `cell_outline` | Outline / Style | smooth | smooth, geometric | B-splines, or straight segments |
-| `fit` | Outline / Fit mm | -1 | -1, or 0 to 20 | -1: fitted; 0: loose, touching; above 0: loose, at least this apart |
+| `fit` | Spacing / Max fit mm | -1 | -1, or 0 to 20 | -1: fitted; 0: loose, touching; above 0: loose, each cell at a random distance up to this |
 | `rotation` | Layers / Rotation | 15 | 0 to 30 | degrees each layer is turned from the one inside it |
 | `paving_seed` | Layers / Seed | drawn | 0 to 999999 | the random draw of the paving |
 
@@ -75,11 +75,12 @@ drawn at each launch, shown, typed to get a paving back, not remembered, kept by
 - Each cell is generated on its own like the contour (a control polygon of `cell_segments` points, convex with some pushed in as
   randomness grows): smooth = the periodic B-spline, geometric = the polygon itself. Its area is A, varied by up to 20 % at
   randomness 100; its orientation is random.
-- Layer by layer from the centre, it starts outside its place and slides in a straight line towards the centre until it is `fit`
-  from a cell already placed (0: touching). Then (added on the user's request after the first build) it slides on, beside or past
+- Layer by layer from the centre, it starts outside its place and slides in a straight line towards the centre until it is at its
+  own distance from a cell already placed (0: touching). Changed on the user's request: that distance is drawn for every cell
+  from 0 to `fit` with the paving seed (after the shapes, which therefore do not depend on `fit`). Then (added on the user's request after the first build) it slides on, beside or past
   what stopped it, while that brings it nearer to the centre. This is tried with the cell turned 8 ways from its
-  random orientation and the one ending nearest to the centre is kept (also added on request). It is not deformed, so gaps remain. No two cells are ever closer than `fit`, nor
-  overlap. Distances are measured to 0.05 mm.
+  random orientation and the one ending nearest to the centre is kept (also added on request). It is not deformed, so gaps remain. No two cells ever overlap; the later of two keeps its own distance from
+  the earlier one. Distances are measured to 0.05 mm.
 
 ## View and files
 
@@ -117,7 +118,7 @@ or computing in the generator only (no live preview).
 ## Tests (targeted, no full run without asking)
 
 Paving: determinism, count near the asked number, average area, 80 % and frame rules, fitted cells without overlap and with shared
-edges, loose cells never closer than fit and touching at 0, geometric against smooth, rotation 0 against 30, extremes. Parts,
+edges, loose cells at varied distances up to fit and touching at 0, geometric against smooth, rotation 0 against 30, extremes. Parts,
 generators (real runs, STEP faces counted and measured) and tab, as for the contour.
 
 ## Left to the builder

@@ -9,9 +9,9 @@ the opening; cells are never cut.
 fit -1: fitted cells. Each is the part of the plane nearer to its place than to any other (a Voronoi cell); every edge shared by
 two cells is cut in pieces whose joints are moved sideways, and both cells use the same line.
 
-fit 0 or more: loose cells. Each is a shape of its own, made like the contour; layer by layer it slides from outside towards the
-middle until it is `fit` away from a cell already there, or to the middle when nothing stops it. From there it slides on, beside
-or past what stopped it, as long as that brings it nearer to the middle. This is tried with the shape turned ORIENTATIONS ways,
+fit 0 or more: loose cells. Each is a shape of its own, made like the contour, and has a distance of its own drawn from 0 to
+`fit`; layer by layer it slides from outside towards the middle until it is that far from a cell already there, or to the middle
+when nothing stops it. From there it slides on, beside or past what stopped it, as long as that brings it nearer to the middle. This is tried with the shape turned ORIENTATIONS ways,
 and it keeps the one that ends nearest to the middle: it is turned, never deformed.
 
 Coordinates are those of the front view (mm, y down). The outline of a cell is a tuple of pieces: two points for a straight one,
@@ -474,10 +474,11 @@ def _arrive(pieces, middle, way, placed: list, gap: float) -> tuple:
 
 def _loose(places, region, target, segments, randomness, smooth, fit, rng, stop) -> list:
     shapes = [_shape(segments, randomness, smooth, target, rng) for _ in places]
+    # drawn after the shapes, so that a seed gives the same shapes whatever the fit
+    gaps = [fit * rng.random() + 2 * CHORD for _ in places]
     middle = places[0][1:]
-    gap = fit + 2 * CHORD
     placed, out = [], []
-    for (layer, x, y), shape in zip(places, shapes):
+    for (layer, x, y), shape, gap in zip(places, shapes, gaps):
         away = math.dist(middle, (x, y))
         way = ((middle[0] - x) / away, (middle[1] - y) / away) if away else (1.0, 0.0)
         best = None

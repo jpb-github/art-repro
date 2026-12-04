@@ -228,13 +228,19 @@ def nearest_gaps(result, fit, steps=24):
 
 @pytest.mark.parametrize("fit", [0, 0.5, 3])
 @pytest.mark.parametrize("outline", ["smooth", "geometric"])
-def test_loose_cells_are_pushed_until_the_asked_distance_and_never_closer(fit, outline):
+def test_loose_cells_are_pushed_to_at_most_the_asked_distance(fit, outline):
     r = paving(fit=fit, outline=outline, randomness=70, seed=2)
     check_cells(r, contour())
     assert len(r.cells) >= 8
-    gaps = nearest_gaps(r, fit)
-    assert min(gaps) >= fit - 0.005
-    assert sum(g > fit + 0.07 for g in gaps) <= 1          # every cell but a first one touches a neighbour
+    gaps = nearest_gaps(r, fit)                            # asserts that none overlap
+    assert sum(g > fit + 0.07 for g in gaps) <= 1          # every cell but a first one is that near a neighbour
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_every_loose_cell_gets_its_own_distance_up_to_the_asked_one(seed):
+    gaps = sorted(nearest_gaps(paving(fit=3, cells=60, seed=seed), 3))[:-1]
+    assert gaps[0] < 0.4 and gaps[-1] > 1.5                # near ones and far ones
+    assert sum(0.4 < g < 2.6 for g in gaps) >= len(gaps) / 3      # and in between
 
 
 def test_loose_cells_are_not_deformed():
@@ -276,7 +282,7 @@ def test_loose_extremes(cells, segments, outline):
 
 def test_a_fit_larger_than_the_cells_still_works():
     r = paving(fit=20, cells=200)
-    assert r.cells and min(nearest_gaps(r, 20)) >= 20 - 0.02
+    assert r.cells and max(sorted(nearest_gaps(r, 20))[:-1]) <= 20.07
 
 
 @pytest.mark.parametrize("width, height", [(3000, 50), (50, 50), (3000, 2000)])
