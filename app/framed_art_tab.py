@@ -29,7 +29,7 @@ from core.tops import RANDOM_SHAPES
 HINT = ("A wooden frame with room behind its backing for the electronics; the red contour bounds the paving. All dimensions "
         "in mm. 2D view saves an SVG at true size, 3D model a STEP file.")
 NO_VIEW = "Nothing to draw: the form has an error."
-SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed")
+SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed", "curve_seed")
 MAP_SHAPE = ("width", "height", "border", "segments", "coverage", "randomness", "seed")      # the contour the map fills
 SLOW_CELLS = {True: 0, False: 100}           # loose (True) or fitted cells: above this number they are computed beside the window
 OUT_OF_DATE = "out of date, press New paving"
@@ -97,6 +97,8 @@ class FramedArtTab(QWidget):
         self.heights_button.setToolTip("Draw a new random seed for the height map")
         self.tops_button = QPushButton("New tops")
         self.tops_button.setToolTip("Draw a new random seed for the top shapes (3D model only)")
+        self.curves_button = QPushButton("New curves")
+        self.curves_button.setToolTip("Draw a new random seed for the curving of the elements (3D model only)")
         self.front_button = QPushButton("2D view")
         self.front_button.setToolTip("Save the front view as an SVG file")
         self.model_button = QPushButton("3D model")
@@ -134,14 +136,14 @@ class FramedArtTab(QWidget):
         right.setSpacing(4)
         right.addWidget(self.view, 1)
         right.addWidget(self.summary_label)
-        draws = QHBoxLayout()                                   # under the view: the buttons that draw it again
-        draws.setSpacing(10)
-        draws.addStretch(1)
-        draws.addWidget(self.shape_button)
-        draws.addWidget(self.paving_button)
-        draws.addWidget(self.heights_button)
-        draws.addWidget(self.tops_button)
-        right.addLayout(draws)
+        # under the view: the buttons that draw it again, and below them those for the 3D model only
+        for row in ((self.shape_button, self.paving_button, self.heights_button), (self.tops_button, self.curves_button)):
+            draws = QHBoxLayout()
+            draws.setSpacing(10)
+            draws.addStretch(1)
+            for button in row:
+                draws.addWidget(button)
+            right.addLayout(draws)
         body = QHBoxLayout()
         body.setSpacing(20)
         self.form_area = _scrolling(self.form)
@@ -174,6 +176,7 @@ class FramedArtTab(QWidget):
         self.paving_button.clicked.connect(self.place_paving)
         self.heights_button.clicked.connect(lambda: self.new_seed("map_seed"))
         self.tops_button.clicked.connect(lambda: self.new_seed("top_seed"))
+        self.curves_button.clicked.connect(lambda: self.new_seed("curve_seed"))
         self.elements_toggle.toggled.connect(lambda on: self.view.set_shade("elements" if on else "map"))
         self.paving_job.finished.connect(self._paving_done)
         self._update_buttons()
@@ -221,6 +224,7 @@ class FramedArtTab(QWidget):
         self.model_button.setEnabled(ready)
         shape = str(self.form.raw()["top_shape"]).lower()
         self.tops_button.setEnabled(self.form.is_valid() and shape in RANDOM_SHAPES)
+        self.curves_button.setEnabled(self.form.is_valid() and str(self.form.raw()["curving"]).lower() == "on")
 
     def _update_view(self) -> None:
         if self._holding:

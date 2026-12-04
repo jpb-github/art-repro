@@ -26,7 +26,8 @@ from core.cache import CacheError
 from core.catalogue import Part, drawer_block_hardware, drawer_block_pieces, get_part
 from core.cutsheet import build_cutsheet
 from core.jobs import JobResult, JobService
-from core.tops import note_of
+from core.curves import note_of as curves_note
+from core.tops import note_of as tops_note
 
 MAX_LOG_LINES = 5000
 
@@ -104,7 +105,7 @@ class MainWindow(QMainWindow):
         self._job_label = ""
         self._pieces_done = 0
         self.setWindowTitle("Cutsheet Generator")
-        self.setMinimumSize(930, 600)           # the four draw buttons of the framed art beside its form
+        self.setMinimumSize(930, 640)           # the two rows of draw buttons of the framed art, beside and under its form
         self.setStyleSheet(STYLESHEET)
         self.setWindowIcon(app_icon())
 
@@ -352,8 +353,8 @@ class MainWindow(QMainWindow):
         self.show_status("Saved %d files in %s" % (len(written), first.parent) if main.is_dir() and len(written) > 1 else "Saved %s" % first)
         for path in written:
             self.append_log("Saved %s" % path)
-        note = note_of(self.last_result.run.log) if self.last_result.run else ""
-        if note:
+        log = self.last_result.run.log if self.last_result.run else ""
+        for note in filter(None, (tops_note(log), curves_note(log))):          # what could not be done as asked
             self.show_status("%s. %s" % (self.statusBar().currentMessage(), note))
             self.append_log(note)
         return written

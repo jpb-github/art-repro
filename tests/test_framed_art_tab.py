@@ -105,7 +105,7 @@ def seed_of(tab):
 
 
 def test_a_new_seed_at_each_launch_and_on_new_shape_and_it_is_on_screen(qapp, monkeypatch):
-    draws = iter([111, 9, 8, 7, 222, 9, 8, 7, 222, 333])  # contour, paving, heights and tops at each launch, then the clicks
+    draws = iter([111, 9, 8, 7, 3, 222, 9, 8, 7, 3, 222, 333])  # contour, paving, heights, tops, curves at a launch; clicks
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     assert seed_of(tab) == 111 and tab.form.widget("seed").text() == "111"
@@ -231,7 +231,7 @@ def test_the_placed_paving_is_shown_and_counted(qapp):
 
 
 def test_new_paving_draws_a_seed_unless_one_was_typed_since_the_last_press(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 41, 77, 88])             # launch: contour, paving, heights, tops; then the presses (a repeat)
+    draws = iter([1, 41, 7, 6, 3, 41, 77, 88])          # launch: contour, paving, heights, tops, curves; presses (a repeat)
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     contour = tab.view.beziers()
@@ -286,7 +286,7 @@ def test_an_invalid_form_disables_new_paving_and_keeps_the_cells_for_later(qapp)
 
 
 def test_the_paving_seed_is_drawn_at_launch_not_remembered_and_kept_by_reset(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 2, 42, 7, 6])
+    draws = iter([1, 41, 7, 6, 3, 2, 42, 7, 6, 3])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     tab.form.widget("cells").setText("30")
@@ -458,7 +458,7 @@ def test_the_map_is_computed_only_when_it_changes(qapp, monkeypatch):
 
 
 def test_new_heights_redraws_the_map_only_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 7, 99, 2, 42, 8, 6])
+    draws = iter([1, 41, 7, 6, 3, 7, 99, 2, 42, 8, 6, 3])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     contour, before = tab.view.beziers(), tab.view.height_map()
@@ -618,7 +618,7 @@ def test_the_numbers_are_written_in_the_elements_on_screen(qapp, shade):
 # ---- the top shapes ----
 
 def test_new_tops_is_for_the_random_shapes_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 6, 55, 2, 42, 8, 9])
+    draws = iter([1, 41, 7, 6, 3, 6, 55, 2, 42, 8, 9, 3])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     asked = []
@@ -659,6 +659,49 @@ def test_dish_and_tube_cluster_draw_new_tops_and_check_their_own_settings(qapp, 
     part, params = asked[-1]
     assert params["top_shape"] == shape.lower() and params[name] == 5
     assert part.output_names(params)[0].endswith("-%d.step" % params["top_seed"])
+
+
+def test_new_curves_is_for_curving_and_its_seed_behaves_like_the_others(qapp):
+    tab = FramedArtTab()
+    asked = []
+    tab.generate_requested.connect(lambda part, params: asked.append((part, params)))
+    assert not tab.curves_button.isEnabled()                      # off: nothing is drawn
+    tab.form.set_value("curving", "On")
+    assert tab.curves_button.isEnabled()
+    seed = tab.form.params()["curve_seed"]
+    tab.curves_button.click()
+    drawn = tab.form.params()["curve_seed"]
+    assert drawn != seed and "curve_seed" not in settings.load_form("framed_art")
+    tab.reset_button.click()
+    tab.form.set_value("curving", "On")
+    assert tab.form.params()["curve_seed"] == drawn
+    tab.model_button.click()
+    part, params = asked[-1]
+    assert part.output_names(params)[0].endswith("-%d.step" % drawn)
+    tab.form.set_value("curve_amount", "90")
+    assert not tab.model_button.isEnabled() and not tab.curves_button.isEnabled()
+
+
+def test_after_saving_a_curved_model_the_window_says_how_many_curved_less(tmp_path, qapp):
+    window = MainWindow(JobService(Cache(tmp_path / "cache")))
+    try:
+        window.last_save_dir = tmp_path
+        window._choose = lambda parent, start, is_folder: start
+        tab = window.framed_art_tab
+        for name, text in (("curving", "On"), ("curve_amount", "60"), ("cells", "6"), ("height_min", "4"), ("height_max", "6")):
+            tab.form.set_value(name, text)
+        tab.paving_button.click()
+        tab.model_button.click()
+        for _ in range(30000):
+            qapp.processEvents()
+            if window.last_result is not None and not window._busy:
+                break
+            time.sleep(0.01)
+        assert list(tmp_path.glob("*.step"))
+        said = window.statusBar().currentMessage()
+        assert said.startswith("Saved ") and "Curves: " in said and "curved less" in said, said
+    finally:
+        window.close()
 
 
 def test_a_bad_tops_seed_blocks_only_a_shape_that_uses_it(qapp):

@@ -37,7 +37,8 @@ def test_both_parts_share_the_parameters_and_their_defaults():
                  "height_steps": 3, "map_regions": 8, "map_smoothness": 30, "map_seed": 0, "top_shape": "flat", "top_angle": 25.0,
                  "top_facets": 5, "top_cut_depth": 6.0, "top_bulge": 4.0, "top_edge_radius": 1.0, "top_border": 1.2, "top_depth": 15.0,
                  "top_border_edge": "flat", "top_bevel": 1.0, "top_follow": 100, "top_dish_depth": 7.0, "top_rim": 1.2,
-                 "top_cup_size": 10.0, "top_wall": 1.2, "top_cup_depth": 12.0, "top_seed": 0}
+                 "top_cup_size": 10.0, "top_wall": 1.2, "top_cup_depth": 12.0, "top_seed": 0, "curving": "off", "curve_amount": 30,
+                 "curve_randomness": 50, "curve_seed": 0}
     assert FRONT.output_names(p) == ("Framed Art front 300x200 seed 0-0-0.svg",)
     q = FRONT.normalise({"seed": "482913", "paving_seed": "77120", "map_seed": "9"})
     assert FRONT.output_names(q) == ("Framed Art front 300x200 seed 482913-77120-9.svg",)

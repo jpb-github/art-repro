@@ -8,7 +8,8 @@ Usage: python build_model.py --width 300 --height 200 --border 18 --depth 50 --b
        --height-min 5 --height-max 25 --height-steps 3 --map-regions 8 --map-smoothness 30 --map-seed 9
        --top-shape faceted --top-angle 25 --top-facets 5 --top-cut-depth 6 --top-bulge 4 --top-edge-radius 1 --top-border 1.2
        --top-depth 15 --top-border-edge flat --top-bevel 1 --top-follow 100 --top-dish-depth 7 --top-rim 1.2 --top-cup-size 10
-       --top-wall 1.2 --top-cup-depth 12 --top-seed 4 --out "frame.step"
+       --top-wall 1.2 --top-cup-depth 12 --top-seed 4 --curving off --curve-amount 30 --curve-randomness 50 --curve-seed 0
+       --out "frame.step"
 
 All lengths and heights in mm, the coverage in % of the opening; x = width, y = depth with 0 at the front, z = up. An element is a
 solid named after its number ("Element 07"), or a flat face when its height is 0; it may stick out in front of the frame.
@@ -16,7 +17,9 @@ The rules are f01_rules.py, the paving contour
 f02_contour.py, its cells f03_paving.py, the height map f04_heights.py and the elements f05_elements.py (exact copies of
 core/frame_rules.py, core/frame_contour.py, core/frame_paving.py, core/height_map.py and core/elements.py); the command line is
 f06_request.py. The top shapes: their random draws f07_tops.py (a copy of core/tops.py), their solids f08_shapes.py. A shape
-that cannot be made on an element is reduced or left flat, and a line says how many. Made with CadQuery. The last line printed is OK, or FAILED: <why> (exit code 1) when the request is
+that cannot be made on an element is reduced or left flat, and a line says how many. With --curving on every element is then
+bent round an arc (f09_curves.py, a copy of core/curves.py; f10_bending.py decides who curves how much, f11_bend.py bends the
+solids), and a line says how many curved less than asked or stayed straight. Made with CadQuery. The last line printed is OK, or FAILED: <why> (exit code 1) when the request is
 impossible; nothing is written then. Exit code 2: bad command line.
 """
 import argparse
@@ -28,9 +31,17 @@ from f01_rules import PLAY
 from f06_request import ERRORS, add_arguments, plan
 from f07_tops import REPORT
 from f08_shapes import Tops, add_arguments as add_top_arguments, build_all, place
+from f09_curves import CHOICES, REPORT as CURVES_REPORT
+from f11_bend import curve_all
 
 SIDE_COLOR, BACKING_COLOR = (0.72, 0.53, 0.35), (0.87, 0.77, 0.60)
 ELEMENT_COLOR = (0.90, 0.50, 0.40)
+
+
+def add_curve_arguments(ap) -> None:
+    ap.add_argument("--curving", required=True, choices=CHOICES)
+    for name in ("--curve-amount", "--curve-randomness", "--curve-seed"):
+        ap.add_argument(name, type=int, required=True)
 
 
 def build_solids(f) -> dict:
@@ -56,8 +67,9 @@ def build_solids(f) -> dict:
     return solids
 
 
-def write_step(f, elements, tops, out: Path) -> dict:
-    """Writes the model; returns how many elements were reduced, left flat and given a slightly changed outline."""
+def write_step(f, elements, tops, settings, out: Path) -> dict:
+    """Writes the model; returns how many elements were reduced, left flat and given a slightly changed outline, and with curving
+    how many were curved less than asked and left straight."""
     import cadquery as cq
 
     assembly = cq.Assembly(name="Framed Art")
@@ -66,9 +78,14 @@ def write_step(f, elements, tops, out: Path) -> dict:
         assembly.add(cq.Workplane().add(solid), name=name, color=cq.Color(*color))
     digits = max(2, len(str(len(elements))))
     counts = {"reduced": 0, "flat": 0, "outline": 0}
-    for e, (shape, notes) in zip(elements, build_all(tops, elements)):
+    built = build_all(tops, elements)
+    shapes = [shape for shape, _ in built]
+    for _, notes in built:
         for note in set(notes):
             counts[note] += 1
+    if settings.curving == "on":
+        shapes, counts["less"], counts["straight"] = curve_all(shapes, elements, settings, f)
+    for e, shape in zip(elements, shapes):
         assembly.add(cq.Workplane().add(place(f, shape)), name="Element %0*d" % (digits, e.number), color=cq.Color(*ELEMENT_COLOR))
     temp = out.with_name("partial_" + out.name)
     assembly.export(str(temp), exportType="STEP")
@@ -80,6 +97,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_arguments(ap)
     add_top_arguments(ap)
+    add_curve_arguments(ap)
     args = ap.parse_args(argv)
     try:
         frame, _, _, elements, height_map = plan(args)
@@ -87,11 +105,13 @@ def main(argv=None) -> int:
         print("FAILED: %s" % e)
         return 1
     out = Path(args.out)
-    counts = write_step(frame, elements, Tops(args, height_map), out)
+    counts = write_step(frame, elements, Tops(args, height_map), args, out)
     print("wrote %s (4 sides, the backing, %d elements)" % (out.name, len(elements)))
     if args.top_shape != "flat":
         print(REPORT % (
             args.top_shape, len(elements), counts["reduced"], counts["flat"], counts["outline"]))
+    if args.curving == "on":
+        print(CURVES_REPORT % (len(elements), counts["less"], counts["straight"]))
     print("OK")
     return 0
 

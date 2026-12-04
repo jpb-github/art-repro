@@ -9,9 +9,9 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app.framed_art_tab import FramedArtTab  # noqa: E402
-from core.catalogue import CONTOUR_INTS, FRAME_LENGTHS, MAP_KEYS, PAVING, TOP_KEYS, get_part  # noqa: E402
+from core.catalogue import CONTOUR_INTS, CURVE_KEYS, FRAME_LENGTHS, MAP_KEYS, PAVING, TOP_KEYS, get_part  # noqa: E402
 
-TITLES = ["Frame", "Contour", "Shapes", "Height map", "Element top shapes", "Vertical curves", "Colors"]
+TITLES = ["Frame", "Contour", "Shapes", "Height map", "Element top shapes", "Transformation", "Colors"]
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +26,7 @@ def test_the_groups_hold_every_setting_once_and_in_order():
         assert [name for _, names in part.sections for name in names] == [p.name for p in part.params]
         names = dict(part.sections)
         assert (names["Frame"], names["Contour"], names["Shapes"], names["Height map"]) == (FRAME_LENGTHS, CONTOUR_INTS, PAVING, MAP_KEYS)
-        assert names["Element top shapes"] == TOP_KEYS and names["Vertical curves"] == names["Colors"] == ()
+        assert names["Element top shapes"] == TOP_KEYS and names["Transformation"] == CURVE_KEYS and names["Colors"] == ()
 
 
 def test_the_drawer_blocks_have_no_groups():
@@ -48,7 +48,7 @@ def test_a_closed_group_keeps_its_values(qapp):
     assert not tab.form.is_open("Height map") and tab.form.params()["map_regions"] == 12
 
 
-@pytest.mark.parametrize("title", ["Vertical curves", "Colors"])
+@pytest.mark.parametrize("title", ["Colors"])
 def test_a_group_without_settings_says_so(qapp, title):
     form = FramedArtTab().form
     form.section_button(title).click()
@@ -89,3 +89,14 @@ def test_the_group_of_the_top_shapes_shows_the_settings_of_the_chosen_shape_only
                             ("Tube cluster", ["Cups", "Cup depth", "Variation"]), ("Flat", [])):
         form.set_value("top_shape", shape)
         assert shown() == expected and form.is_valid()
+
+
+def test_the_settings_of_curving_show_only_when_it_is_on(qapp):
+    form = FramedArtTab().form
+    form.set_open("Transformation", True)
+    shown = lambda: [t for t in ("Bend", "Bend variation") if form.line_visible(t)]
+    assert shown() == []
+    form.set_value("curving", "On")
+    assert shown() == ["Bend", "Bend variation"] and form.is_valid()
+    form.set_value("curving", "Off")
+    assert shown() == []
