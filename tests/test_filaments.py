@@ -1,4 +1,5 @@
 """The filament library of the framed art colors: reading it, and what vividness a color has."""
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -45,6 +46,31 @@ def test_a_file_saved_by_a_spreadsheet_in_the_windows_code_page_is_read(tmp_path
     mine.write_bytes("Café,#6F4E37,matte\n".encode("cp1252"))
     library = colors.load_library(SAMPLE, mine)
     assert library.user and library.filaments[0].name == "Café" and not library.problems
+
+
+def test_glitter_counts_as_metallic():
+    filaments, problems = colors.parse_library("A,#112233,Glitter\nB,#445566,metallic\n")
+    assert problems == [] and [f.finish for f in filaments] == ["metallic", "metallic"]
+
+
+@pytest.mark.parametrize("finish", colors.FINISHES)
+def test_the_standard_colors_cover_the_spectrum_in_every_vividness(finish):
+    filaments, _ = colors.parse_library(SAMPLE.read_text(encoding="utf-8"))
+    for kind in colors.VIVIDNESS[1:]:
+        hued = [colors.oklch(f.color)[2] for f in filaments if f.finish == finish and kind in colors.vividness(f.color)]
+        if kind == "earthy":
+            assert len(hued) >= 12
+        else:
+            assert len(hued) >= 12 and all(any(abs((h - middle + 180) % 360 - 180) <= 30 for h in hued)
+                                           for middle in range(0, 360, 30)), (kind, sorted(hued))
+
+
+def test_the_file_of_standard_colors_is_the_one_the_tool_writes():
+    sys.path.insert(0, str(SAMPLE.parents[2] / "tools"))
+    import make_filaments
+    for name, color, _ in make_filaments.palette():             # every color is of the vividness its name says
+        assert all(k in colors.vividness(color) for k in colors.VIVIDNESS[1:] if " %s " % k in name), (name, color)
+    assert SAMPLE.read_text(encoding="utf-8") == make_filaments.text()
 
 
 def test_the_sample_is_a_clean_large_list_of_all_finishes():

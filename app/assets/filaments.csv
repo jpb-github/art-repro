@@ -1,156 +1,299 @@
-# Sample filaments, made up: replace with your own in filaments.csv of the settings folder.
+# Standard colors, of no manufacturer: replace with your own filaments in filaments.csv of the settings folder.
+# metallic stands for metallic and glitter. Written by tools/make_filaments.py.
 name,color,finish
-Sample matte snow,#F4F4F0,matte
-Sample matte ivory,#EFE6D2,matte
-Sample matte sand,#D9C3A0,matte
-Sample matte desert tan,#C8A276,matte
-Sample matte latte,#B08A6A,matte
-Sample matte caramel,#A86B34,matte
-Sample matte terracotta,#B5563C,matte
-Sample matte brick,#8E3B2E,matte
-Sample matte rust,#A8481F,matte
-Sample matte cocoa,#6B4A38,matte
-Sample matte bark,#4E3B2C,matte
-Sample matte charcoal,#33363A,matte
-Sample matte black,#141516,matte
-Sample matte ash grey,#9A9C9E,matte
-Sample matte stone,#7C7A73,matte
-Sample matte slate,#56646E,matte
-Sample matte fog,#C9CDD0,matte
-Sample matte cherry,#B3202E,matte
-Sample matte red,#D7342A,matte
-Sample matte wine,#6E1F33,matte
-Sample matte coral,#F26B5B,matte
-Sample matte salmon,#F39A87,matte
-Sample matte peach,#F8C3A4,matte
-Sample matte blush,#F1CBCB,matte
-Sample matte rose,#D9808F,matte
-Sample matte raspberry,#B72C62,matte
-Sample matte magenta,#C93C8E,matte
-Sample matte orchid,#B06AB3,matte
-Sample matte lavender,#B9A8DC,matte
-Sample matte lilac,#D6C6E4,matte
-Sample matte violet,#6D4A9E,matte
-Sample matte plum,#5B2C5E,matte
-Sample matte midnight,#1B2547,matte
-Sample matte navy,#223A66,matte
-Sample matte cobalt,#2456B0,matte
-Sample matte sky,#6FB1E4,matte
-Sample matte powder blue,#BBD7EC,matte
-Sample matte denim,#4F6F93,matte
-Sample matte petrol,#14606E,matte
-Sample matte teal,#168C8C,matte
-Sample matte turquoise,#2FBFB3,matte
-Sample matte aqua,#9ADBD3,matte
-Sample matte mint,#BCE4C6,matte
-Sample matte sage,#93A98C,matte
-Sample matte moss,#6C7B3A,matte
-Sample matte olive,#7E7A34,matte
-Sample matte forest,#24503A,matte
-Sample matte pine,#16382E,matte
-Sample matte leaf,#4F9A45,matte
-Sample matte apple,#8CC43C,matte
-Sample matte lime,#C3DA3D,matte
-Sample matte lemon,#F5DF4D,matte
-Sample matte butter,#F7E7A1,matte
-Sample matte sunflower,#F5BB1E,matte
-Sample matte mustard,#C9972B,matte
-Sample matte amber,#E48A1D,matte
-Sample matte tangerine,#EE6B1F,matte
-Sample matte apricot,#F4A259,matte
-Sample normal white,#FDFDFB,normal
-Sample normal cream,#F5EBC8,normal
-Sample normal beige,#DCCBAE,normal
-Sample normal khaki,#A39461,normal
-Sample normal brown,#7A4B2A,normal
-Sample normal chocolate,#4A2C1E,normal
-Sample normal black,#0B0B0C,normal
-Sample normal grey,#8B8E92,normal
-Sample normal silver grey,#BFC3C7,normal
-Sample normal graphite,#45494F,normal
-Sample normal scarlet,#E3121B,normal
-Sample normal crimson,#A50F2D,normal
-Sample normal burgundy,#741B2E,normal
-Sample normal vermilion,#F0481F,normal
-Sample normal orange,#FF7A00,normal
-Sample normal light orange,#FFA629,normal
-Sample normal gold yellow,#FFC20E,normal
-Sample normal yellow,#FFE500,normal
-Sample normal pale yellow,#FFF29B,normal
-Sample normal chartreuse,#B7E000,normal
-Sample normal grass,#43B02A,normal
-Sample normal green,#009A44,normal
-Sample normal emerald,#007A53,normal
-Sample normal dark green,#0F4D2A,normal
-Sample normal army green,#5A6338,normal
-Sample normal pale green,#B5E3A8,normal
-Sample normal seafoam,#9FE0C0,normal
-Sample normal cyan,#00AFD7,normal
-Sample normal ocean,#0077A8,normal
-Sample normal blue,#0057B8,normal
-Sample normal royal blue,#1B3FA6,normal
-Sample normal dark blue,#14264F,normal
-Sample normal ice,#D3ECF5,normal
-Sample normal baby blue,#9CCBEE,normal
-Sample normal periwinkle,#8791E0,normal
-Sample normal indigo,#3D348B,normal
-Sample normal purple,#6A2C91,normal
-Sample normal light purple,#A77BCA,normal
-Sample normal fuchsia,#E0218A,normal
-Sample normal hot pink,#FF4F9A,normal
-Sample normal pink,#F78FB3,normal
-Sample normal baby pink,#F9D0DC,normal
-Sample normal coral pink,#FF6F6A,normal
-Sample normal melon,#FF9E7A,normal
-Sample normal skin,#EFC1A0,normal
-Sample normal mahogany,#6A2F23,normal
-Sample normal ochre,#B9812F,normal
-Sample normal dusty blue,#7E9AB3,normal
-Sample silk pearl,#ECEAE2,silk
-Sample silk champagne,#E3CFA6,silk
-Sample silk gold,#D4A62A,silk
-Sample silk rose gold,#D69A8B,silk
-Sample silk copper,#B8663F,silk
-Sample silk bronze,#8F6A35,silk
-Sample silk silver,#C4C8CC,silk
-Sample silk onyx,#1E1F23,silk
-Sample silk ruby,#B5172F,silk
-Sample silk sunset orange,#F2701D,silk
-Sample silk canary,#F8D21C,silk
-Sample silk lime silk,#A9D52F,silk
-Sample silk jade,#1F9D6C,silk
-Sample silk peacock,#087E8B,silk
-Sample silk sapphire,#1D4FBF,silk
-Sample silk ice blue,#A9D2EE,silk
-Sample silk amethyst,#7B45AE,silk
-Sample silk orchid silk,#C45AB3,silk
-Sample silk flamingo,#F2759E,silk
-Sample silk mint silk,#AEE3C8,silk
-Sample silk lilac silk,#CBB5E8,silk
-Sample silk peach silk,#F7BC9C,silk
-Sample silk deep sea,#143F5C,silk
-Sample silk garnet,#7C1F2B,silk
-Sample silk olive gold,#9C8A2E,silk
-Sample silk coral silk,#F2685C,silk
-Sample metallic steel,#8D939A,metallic
-Sample metallic gunmetal,#4A4F57,metallic
-Sample metallic aluminium,#B7BBC0,metallic
-Sample metallic brass,#B59A4A,metallic
-Sample metallic antique gold,#A98B35,metallic
-Sample metallic copper metal,#A65D3C,metallic
-Sample metallic bronze metal,#7C5C36,metallic
-Sample metallic iron red,#8C352C,metallic
-Sample metallic metal red,#A81F2B,metallic
-Sample metallic burnt orange,#B85A1E,metallic
-Sample metallic metal green,#2F6B4A,metallic
-Sample metallic verdigris,#4E9A8A,metallic
-Sample metallic metal teal,#17707C,metallic
-Sample metallic metal blue,#27508F,metallic
-Sample metallic night blue,#202C4E,metallic
-Sample metallic metal violet,#5A417F,metallic
-Sample metallic metal pink,#B86A87,metallic
-Sample metallic pewter,#6F726F,metallic
-Sample metallic black metal,#222428,metallic
-Sample metallic moss metal,#6E7442,metallic
-Sample metallic champagne metal,#C9B58C,metallic
-Sample metallic frost blue,#A7C0D6,metallic
+Matte pastel red,#FEC4BC,matte
+Matte pastel coral,#FEC5B1,matte
+Matte pastel orange,#FAC9A8,matte
+Matte pastel amber,#F0CEA0,matte
+Matte pastel yellow,#DFD6A0,matte
+Matte pastel lime,#C9DDAA,matte
+Matte pastel green,#B8E1B8,matte
+Matte pastel teal,#A0E4D6,matte
+Matte pastel cyan,#9FE0F5,matte
+Matte pastel blue,#BFD5FD,matte
+Matte pastel violet,#D9CBFE,matte
+Matte pastel magenta,#F5C3E3,matte
+Matte pastel rose,#FFC1CB,matte
+Matte vivid red,#D72929,matte
+Matte vivid coral,#FB6C34,matte
+Matte vivid orange,#F3821C,matte
+Matte vivid amber,#F9AC21,matte
+Matte vivid yellow,#FEE32F,matte
+Matte vivid lime,#AADC27,matte
+Matte vivid green,#1CB037,matte
+Matte vivid teal,#1EC9B1,matte
+Matte vivid cyan,#26C4EB,matte
+Matte vivid blue,#1A5CDE,matte
+Matte vivid violet,#7B3ECE,matte
+Matte vivid magenta,#CB3CA6,matte
+Matte vivid rose,#ED4174,matte
+Matte muted red,#AE7A73,matte
+Matte muted coral,#AD7C6B,matte
+Matte muted orange,#A97F62,matte
+Matte muted amber,#A1845B,matte
+Matte muted yellow,#928A5B,matte
+Matte muted lime,#809164,matte
+Matte muted green,#709470,matte
+Matte muted teal,#5A978B,matte
+Matte muted cyan,#5993A5,matte
+Matte muted blue,#738AB2,matte
+Matte muted violet,#8E81AD,matte
+Matte muted magenta,#A57A96,matte
+Matte muted rose,#AD7981,matte
+Matte deep red,#6A2C27,matte
+Matte deep coral,#692F19,matte
+Matte deep orange,#663305,matte
+Matte deep amber,#5A3B04,matte
+Matte deep yellow,#4C4303,matte
+Matte deep lime,#374A07,matte
+Matte deep green,#1E4E22,matte
+Matte deep teal,#064E44,matte
+Matte deep cyan,#074A5B,matte
+Matte deep blue,#274172,matte
+Matte deep violet,#49366C,matte
+Matte deep magenta,#612D51,matte
+Matte deep rose,#692B39,matte
+Matte earthy terracotta,#B7684C,matte
+Matte earthy brick,#8E4032,matte
+Matte earthy rust,#AA572A,matte
+Matte earthy clay,#B88567,matte
+Matte earthy caramel,#B3773E,matte
+Matte earthy sand,#B59E78,matte
+Matte earthy ochre,#C7943E,matte
+Matte earthy mustard,#BE9E40,matte
+Matte earthy olive,#767A37,matte
+Matte earthy moss,#5B6A34,matte
+Matte earthy brown,#6C462B,matte
+Matte earthy bark,#443121,matte
+Matte white,#F7F7F5,matte
+Matte ivory,#F0E9D8,matte
+Matte light grey,#CACCCE,matte
+Matte grey,#8E9092,matte
+Matte slate grey,#5E6368,matte
+Matte charcoal,#35383B,matte
+Matte black,#141516,matte
+Normal pastel red,#FECAC3,normal
+Normal pastel coral,#FFCBB9,normal
+Normal pastel orange,#FECCAC,normal
+Normal pastel amber,#F6D2A1,normal
+Normal pastel yellow,#E3DAA1,normal
+Normal pastel lime,#CDE1AB,normal
+Normal pastel green,#BAE6BA,normal
+Normal pastel teal,#A1E9DA,normal
+Normal pastel cyan,#A0E4FB,normal
+Normal pastel blue,#C5D9FD,normal
+Normal pastel violet,#DDD0FE,normal
+Normal pastel magenta,#FBC5E8,normal
+Normal pastel rose,#FFC7D0,normal
+Normal vivid red,#E02326,normal
+Normal vivid coral,#FC7341,normal
+Normal vivid orange,#FB840A,normal
+Normal vivid amber,#FEB028,normal
+Normal vivid yellow,#FFE756,normal
+Normal vivid lime,#ACE110,normal
+Normal vivid green,#0AB533,normal
+Normal vivid teal,#26CDB5,normal
+Normal vivid cyan,#11C8F2,normal
+Normal vivid blue,#175EE9,normal
+Normal vivid violet,#803ED8,normal
+Normal vivid magenta,#D33AAC,normal
+Normal vivid rose,#F63E76,normal
+Normal muted red,#B47D76,normal
+Normal muted coral,#B27F6D,normal
+Normal muted orange,#AE8264,normal
+Normal muted amber,#A6875C,normal
+Normal muted yellow,#968E5C,normal
+Normal muted lime,#839565,normal
+Normal muted green,#729873,normal
+Normal muted teal,#5A9B8E,normal
+Normal muted cyan,#5997AA,normal
+Normal muted blue,#768DB8,normal
+Normal muted violet,#9284B2,normal
+Normal muted magenta,#AA7C9A,normal
+Normal muted rose,#B27B85,normal
+Normal deep red,#702E28,normal
+Normal deep coral,#6F301A,normal
+Normal deep orange,#6B3503,normal
+Normal deep amber,#5F3E02,normal
+Normal deep yellow,#504600,normal
+Normal deep lime,#3A4E05,normal
+Normal deep green,#1E5223,normal
+Normal deep teal,#035247,normal
+Normal deep cyan,#044E5F,normal
+Normal deep blue,#284478,normal
+Normal deep violet,#4C3871,normal
+Normal deep magenta,#662F55,normal
+Normal deep rose,#6E2C3C,normal
+Normal earthy terracotta,#BD6A4C,normal
+Normal earthy brick,#944132,normal
+Normal earthy rust,#B15928,normal
+Normal earthy clay,#BE8868,normal
+Normal earthy caramel,#B9793D,normal
+Normal earthy sand,#BAA179,normal
+Normal earthy ochre,#CD973A,normal
+Normal earthy mustard,#C3A13C,normal
+Normal earthy olive,#797D36,normal
+Normal earthy moss,#5E6E34,normal
+Normal earthy brown,#71482B,normal
+Normal earthy bark,#483423,normal
+Normal white,#FBFBF9,normal
+Normal ivory,#F4EDDC,normal
+Normal light grey,#CED0D2,normal
+Normal grey,#929496,normal
+Normal slate grey,#61666B,normal
+Normal charcoal,#383B3E,normal
+Normal black,#171819,normal
+Silk pastel red,#FECFC9,silk
+Silk pastel coral,#FED0C0,silk
+Silk pastel orange,#FED2B5,silk
+Silk pastel amber,#F8D6A9,silk
+Silk pastel yellow,#E6DEA9,silk
+Silk pastel lime,#D1E5B3,silk
+Silk pastel green,#C0E9C0,silk
+Silk pastel teal,#A9ECDE,silk
+Silk pastel cyan,#A8E8FC,silk
+Silk pastel blue,#CADDFF,silk
+Silk pastel violet,#E0D5FE,silk
+Silk pastel magenta,#FDCBEB,silk
+Silk pastel rose,#FFCDD5,silk
+Silk vivid red,#DE3733,silk
+Silk vivid coral,#FE7948,silk
+Silk vivid orange,#FE891F,silk
+Silk vivid amber,#FEB643,silk
+Silk vivid yellow,#FEEB7A,silk
+Silk vivid lime,#B1E528,silk
+Silk vivid green,#20B83B,silk
+Silk vivid teal,#20D1B9,silk
+Silk vivid cyan,#28CCF4,silk
+Silk vivid blue,#2465E4,silk
+Silk vivid violet,#8148D4,silk
+Silk vivid magenta,#D247AD,silk
+Silk vivid rose,#F44D7B,silk
+Silk muted red,#B5817B,silk
+Silk muted coral,#B48372,silk
+Silk muted orange,#B0866A,silk
+Silk muted amber,#A88B63,silk
+Silk muted yellow,#999263,silk
+Silk muted lime,#87986C,silk
+Silk muted green,#789B78,silk
+Silk muted teal,#629E92,silk
+Silk muted cyan,#619AAC,silk
+Silk muted blue,#7B91B9,silk
+Silk muted violet,#9588B4,silk
+Silk muted magenta,#AC819D,silk
+Silk muted rose,#B48089,silk
+Silk deep red,#71332E,silk
+Silk deep coral,#703621,silk
+Silk deep orange,#6C3A11,silk
+Silk deep amber,#634102,silk
+Silk deep yellow,#544900,silk
+Silk deep lime,#3E5113,silk
+Silk deep green,#265529,silk
+Silk deep teal,#04554A,silk
+Silk deep cyan,#045164,silk
+Silk deep blue,#2E4778,silk
+Silk deep violet,#4F3D72,silk
+Silk deep magenta,#673458,silk
+Silk deep rose,#703240,silk
+Silk earthy terracotta,#BE7054,silk
+Silk earthy brick,#944839,silk
+Silk earthy rust,#B15F34,silk
+Silk earthy clay,#BF8D6F,silk
+Silk earthy caramel,#BA7E48,silk
+Silk earthy sand,#BCA580,silk
+Silk earthy ochre,#CE9C49,silk
+Silk earthy mustard,#C5A54B,silk
+Silk earthy olive,#7D8140,silk
+Silk earthy moss,#62713C,silk
+Silk earthy brown,#724C32,silk
+Silk earthy bark,#4A3727,silk
+Silk white,#FEFEFB,silk
+Silk ivory,#F8F1E0,silk
+Silk light grey,#D2D4D6,silk
+Silk grey,#959799,silk
+Silk slate grey,#656A6F,silk
+Silk charcoal,#3B3E41,silk
+Silk black,#191A1B,silk
+Silk gold,#D6AC45,silk
+Silk rose gold,#D69A8C,silk
+Silk copper,#B96E45,silk
+Silk bronze,#8C6B3F,silk
+Silk silver,#BEC2C8,silk
+Metallic pastel red,#F6BDB6,metallic
+Metallic pastel coral,#F5BFAC,metallic
+Metallic pastel orange,#F1C2A4,metallic
+Metallic pastel amber,#E8C79C,metallic
+Metallic pastel yellow,#D7CF9C,metallic
+Metallic pastel lime,#C3D5A5,metallic
+Metallic pastel green,#B2D9B2,metallic
+Metallic pastel teal,#9CDCCF,metallic
+Metallic pastel cyan,#9BD8EC,metallic
+Metallic pastel blue,#B5CEFA,metallic
+Metallic pastel violet,#D2C4F4,metallic
+Metallic pastel magenta,#ECBCDB,metallic
+Metallic pastel rose,#F5BBC5,metallic
+Metallic vivid red,#CB2928,metallic
+Metallic vivid coral,#F76021,metallic
+Metallic vivid orange,#EB7B0D,metallic
+Metallic vivid amber,#F2A511,metallic
+Metallic vivid yellow,#F6DB22,metallic
+Metallic vivid lime,#A3D519,metallic
+Metallic vivid green,#0BA82F,metallic
+Metallic vivid teal,#07C1AA,metallic
+Metallic vivid cyan,#16BDE3,metallic
+Metallic vivid blue,#1957D1,metallic
+Metallic vivid violet,#743BC2,metallic
+Metallic vivid magenta,#C03B9E,metallic
+Metallic vivid rose,#E1406F,metallic
+Metallic muted red,#A5746E,metallic
+Metallic muted coral,#A47666,metallic
+Metallic muted orange,#A1795E,metallic
+Metallic muted amber,#997D58,metallic
+Metallic muted yellow,#8B8457,metallic
+Metallic muted lime,#7A8A60,metallic
+Metallic muted green,#6B8D6B,metallic
+Metallic muted teal,#568F84,metallic
+Metallic muted cyan,#558C9D,metallic
+Metallic muted blue,#6E83A9,metallic
+Metallic muted violet,#877BA4,metallic
+Metallic muted magenta,#9D748F,metallic
+Metallic muted rose,#A4737B,metallic
+Metallic deep red,#622823,metallic
+Metallic deep coral,#612A16,metallic
+Metallic deep orange,#5E2E04,metallic
+Metallic deep amber,#533603,metallic
+Metallic deep yellow,#463D02,metallic
+Metallic deep lime,#324406,metallic
+Metallic deep green,#1A481E,metallic
+Metallic deep teal,#05473E,metallic
+Metallic deep cyan,#054453,metallic
+Metallic deep blue,#233B69,metallic
+Metallic deep violet,#423163,metallic
+Metallic deep magenta,#59284B,metallic
+Metallic deep rose,#612634,metallic
+Metallic earthy terracotta,#AD6349,metallic
+Metallic earthy brick,#843C2E,metallic
+Metallic earthy rust,#A15328,metallic
+Metallic earthy clay,#AF7F63,metallic
+Metallic earthy caramel,#AA713D,metallic
+Metallic earthy sand,#AD9774,metallic
+Metallic earthy ochre,#BE8E3E,metallic
+Metallic earthy mustard,#B69740,metallic
+Metallic earthy olive,#6F7334,metallic
+Metallic earthy moss,#566431,metallic
+Metallic earthy brown,#644027,metallic
+Metallic earthy bark,#3D2C1D,metallic
+Metallic white,#F0F0EE,metallic
+Metallic ivory,#E9E2D1,metallic
+Metallic light grey,#C3C5C7,metallic
+Metallic grey,#87898B,metallic
+Metallic slate grey,#585D62,metallic
+Metallic charcoal,#2F3235,metallic
+Metallic black,#0F1011,metallic
+Metallic gold,#C9A23C,metallic
+Metallic rose gold,#C98C80,metallic
+Metallic copper,#AE6540,metallic
+Metallic bronze,#7F6038,metallic
+Metallic brass,#AD9654,metallic
+Metallic silver,#ADB1B7,metallic
+Metallic gunmetal,#4B5159,metallic

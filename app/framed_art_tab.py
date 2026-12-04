@@ -38,7 +38,7 @@ HINT = ("A wooden frame with room behind its backing for the electronics; the re
         "in mm. 2D view saves an SVG at true size, 3D model a STEP file.")
 NO_VIEW = "Nothing to draw: the form has an error."
 SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed", "curve_seed", "color_seed", "shape_seed")
-SAMPLE_FILAMENTS = Path(__file__).resolve().parent / "assets" / "filaments.csv"
+STANDARD_FILAMENTS = Path(__file__).resolve().parent / "assets" / "filaments.csv"
 MAP_SHAPE = ("width", "height", "border", "segments", "coverage", "randomness", "seed")      # the contour the map fills
 SLOW_CELLS = {True: 0, False: 100}           # loose (True) or fitted cells: above this number they are computed beside the window
 OUT_OF_DATE = "out of date, press New paving"
@@ -64,7 +64,7 @@ def _library_note(library, folder: Path) -> tuple:
     if library.user:
         text = "Your filaments: %d" % len(library.filaments)
     else:
-        text = "Sample filaments (made up); yours: filaments.csv in the settings folder"
+        text = "Standard colors; yours: filaments.csv in the settings folder"
     if library.problems:
         more = " and %d more" % (len(library.problems) - 1) if len(library.problems) > 1 else ""
         text += ". %s%s" % (library.problems[0], more)
@@ -95,7 +95,7 @@ class FramedArtTab(QWidget):
         self._map = None                         # (map key, height map) as drawn
         self.paving_job = PavingJob(_placed, self)
         folder = settings.data_dir()
-        self.library = colors.load_library(SAMPLE_FILAMENTS, folder / "filaments.csv")
+        self.library = colors.load_library(STANDARD_FILAMENTS, folder / "filaments.csv")
         self.swatch_list = SwatchList()
         text, tip = _library_note(self.library, folder)
         self.swatch_list.note.setText(text)

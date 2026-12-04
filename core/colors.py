@@ -24,6 +24,7 @@ except ImportError:                                  # the copies in the generat
     from f04_heights import plan_regions
 
 FINISHES = ("matte", "normal", "silk", "metallic")
+SAME_FINISH = {"glitter": "metallic"}          # a library may say glitter: it shines as the metallic ones do
 BASES = ("color map", "height", "curving")
 COLOR_ORDERS = ("light to dark", "dark to light")
 VIVIDNESS = ("any", "muted", "pastel", "vivid", "deep", "earthy")
@@ -65,6 +66,7 @@ def parse_library(text: str) -> tuple:
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         row = [field.strip() for field in next(csv.reader([line], delimiter=delimiter, skipinitialspace=True))]
+        finish = SAME_FINISH.get(row[2].lower(), row[2].lower()) if len(row) > 2 else ""
         heading, first = first and len(row) > 1 and row[1].lower() == "color", False
         if heading:
             continue
@@ -74,13 +76,13 @@ def parse_library(text: str) -> tuple:
             problems.append("line %d: a name, a color and a finish are needed" % number)
         elif not _COLOR.fullmatch(row[1]):
             problems.append("line %d: the color must be written #RRGGBB" % number)
-        elif row[2].lower() not in FINISHES:
+        elif finish not in FINISHES:
             problems.append("line %d: the finish must be %s" % (number, ", ".join(FINISHES)))
         elif row[0].lower() in names:
             problems.append("line %d: the name %s is used twice" % (number, row[0]))
         else:
             names.add(row[0].lower())
-            filaments.append(Filament(row[0], row[1].upper(), row[2].lower()))
+            filaments.append(Filament(row[0], row[1].upper(), finish))
     return tuple(filaments), problems
 
 

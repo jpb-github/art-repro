@@ -371,7 +371,7 @@ def _color_params() -> tuple[Param, ...]:
             Param("color_vividness", "Vividness", "choice", "any", choices=colors.VIVIDNESS, when=on,
                   help="the character of the colors"),
             Param("color_finish", "Shininess", "choice", "matte", choices=colors.FINISHES, when=on,
-                  help="the finish of the filaments"),
+                  help="the finish of the filaments; metallic is also glitter"),
             Param("swatch", "Swatch", "text", "", when=on, help="the chosen swatch"),
             Param("swatch_filaments", "Filaments", "text", "", when=on, hidden=True),
             Param("backing_color", "Backing color", "choice", "white", choices=colors.BACKINGS, when=on,

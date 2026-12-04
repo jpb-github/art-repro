@@ -187,4 +187,4 @@ def test_the_users_filaments_are_listed_and_a_choice_without_any_says_so(qapp):
         assert "no filament" in tab.summary_label.text() and tab.front_button.isEnabled() and tab.view.color_map() is None
     finally:
         mine.unlink()
-    assert "Sample filaments" in on().swatch_list.note.text()
+    assert "Standard colors" in on().swatch_list.note.text()
