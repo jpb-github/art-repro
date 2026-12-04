@@ -1,0 +1,61 @@
+Atomic Filament|PLA||https://spoolprism.com/filaments/atomic-filament-pla|Aggregator (SpoolPrism), values published by the manufacturer unless marked as estimates|
+Majestic Brown;#624d42
+Olive Drab Green;#5d652d
+Khaki;#beb39e
+Perfect Blue;#0b7bc1
+Minty Green;#8adab4
+Turquoise;#109994
+Gun Metal Gray;#4f565a
+RepRap Green;#2a9650
+Baby Blue;#6fc1d9
+Pine Green;#155534
+Pastel Lilac;#ada0e4
+Light Gray;#a6a7a4
+Perfect Orange;#f27331
+Perfect Purple;#903e92
+Hot Pink;#f35e8a
+Gray;#666f75
+Perfect Yellow;#f2d64a
+Neon Yellow;#fff500
+Bright White;#e6e7e5
+Black;#2b2a2d
+Dark Cherry Red;#4d2f2f
+Navy Blue;#142a71
+Royal Blue;#234f96
+Neon Orange;#fa6925
+Perfect Red;#c33f31
+MeltMiser White;#eaeae3
+Gemstone Ruby Red Translucent;#c42d2f
+Translucent Midnight Blue;#463f84
+Golden Blood Diamond Translucent;#c21722
+Rose Gold Metallic Translucent;#b59595
+Translucent Neon Hot Pink;#ee5068
+Indigo Golden Sparkle Translucent;#615894
+Translucent Smoke Black;#726c65
+Tropical Sea Iridescent Translucent;#6db6ba
+Pearlescent Translucent Neon Green;#aee32a
+Translucent Sapphire Blue;#2d76a6
+Aqua Gemstone Translucent;#84c9c5
+Translucent Neon Green;#a7df00
+Translucent Bright Orange;#e28732
+Amethyst Violet Gemstone Translucent;#96457c
+Emerald Green Gemstone Translucent;#007c5b
+Starry Night Translucent;#3c3c3b
+Too Good to be Blue Shade-Shifting;#3d6e81
+Bug Eyes Shade-Shifting;#38614d
+Chameleon Coastline Shade-Shifting;#7f9e8d
+Shamrock Sparkle;#008b65
+Pearly Peach;#d1c7bd
+Cosmic Graphite;#474b49
+Mysterious Abyss Pearl;#37454a
+Starlight Gray;#5d6363
+Metallic Silver;#888d90
+Pearlescent Blue;#5081b0
+Bronze Metallic;#675652
+True Gold;#cd9a49
+Silky Sunset;#ffa063
+Silky Extreme Bright Neon Pink;#ff9cc6
+Silky Extreme Bright Neon Green;#c7ff6d
+Silky Electric Blue;#7eb3da
+Silky Aqua;#a7e4e7
+Silky Offshore Mist;#789e9d
