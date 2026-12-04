@@ -27,6 +27,7 @@ from app import settings
 from app.front_view import FrontView
 from app.param_form import ParamForm, _scrolling
 from app.paving_job import PavingJob
+from app.backing_list import BackingList
 from app.swatch_list import SwatchList
 from core import colors
 from core.catalogue import CELL_KEYS, MAP_KEYS, SEEDS, contour_of, frame_of, get_part, height_map_of, paint_of, paving_of
@@ -102,7 +103,8 @@ class FramedArtTab(QWidget):
         self._swatches: dict = {}                # (count, vividness, finish) -> the swatches
         self._color_map = None                   # (key, color map) as last drawn
         self._colored = False                    # colors were on at the last look
-        self.form = ParamForm(self._front, fields={"swatch": self.swatch_list})
+        self.backing_list = BackingList()
+        self.form = ParamForm(self._front, fields={"swatch": self.swatch_list, "backing_color": self.backing_list})
         self.form.restore(settings.load_form("framed_art"))
         opened = settings.load_open("framed_art")
         if opened is not None:
@@ -282,6 +284,7 @@ class FramedArtTab(QWidget):
             found = self._swatches_of(int(raw["color_count"]), str(raw["color_vividness"]).lower(), str(raw["color_finish"]).lower())
             self.swatch_list.set_swatches(found)
             pick = colors.chosen(found, str(raw["swatch"]))
+            self.backing_list.set_choices(colors.backings(pick.filaments) if pick else ())
             held, self._holding = self._holding, True
             if pick:
                 self.form.set_value("swatch", pick.name)
@@ -297,6 +300,7 @@ class FramedArtTab(QWidget):
 
     def _colors_of(self, params: dict, contour, elements: tuple) -> str:
         """Gives the view its colors; the line of the summary about them ("" with colors off)."""
+        self.view.set_finish(params["frame_color"])
         if params["colors"] != "on":
             self.view.set_colors()
             return ""
@@ -315,13 +319,15 @@ class FramedArtTab(QWidget):
         found = colors.element_colors(elements, len(swatch), paint["by"], color_map=color_map, order=paint["order"],
                                       curve=tuple(paint["curve"]))
         self.view.set_colors(tuple(swatch[i].color for i in found), color_map, tuple(f.color for f in swatch))
+        self.view.set_finish(params["frame_color"], paint["backing"])
         used = Counter(found)
         line = "Colors: %s: %s" % (params["swatch"], ", ".join(
             "%s \u00d7%d" % (f.name, used[i]) if elements else f.name for i, f in enumerate(swatch)))
         if len(swatch) < int(params["color_count"]):
             line += " (only %d color%s possible)" % (len(swatch), "s" if len(swatch) > 1 else "")
         note = colors.one_color_note(paint["by"], found, paint["curve"][0])
-        return line + (" (%s)" % note if note else "")
+        line += " (%s)" % note if note else ""
+        return line + "; backing %s %s" % (paint["backing_name"], paint["backing"])
 
     def _update_view(self) -> None:
         if self._holding:

@@ -9,10 +9,12 @@ Usage: python build_model.py --width 300 --height 200 --border 18 --depth 50 --b
        --top-shape faceted --top-angle 25 --top-facets 5 --top-cut-depth 6 --top-bulge 4 --top-edge-radius 1 --top-border 1.2
        --top-depth 15 --top-border-edge flat --top-bevel 1 --top-follow 100 --top-dish-depth 7 --top-rim 1.2 --top-cup-size 10
        --top-wall 1.2 --top-cup-depth 12 --top-seed 4 --curving off --curve-amount 30 --curve-randomness 50 --curve-seed 0
-       --out "frame.step" [--paint=<JSON: filaments, by, order, style, regions, seed, curve>]
+       --out "frame.step" [--paint=<JSON: filaments, backing, backing_name, by, order, style, regions, seed, curve>]
+       [--frame-color="dark wood"]
 
-With --paint every element has the color of its filament (f12_colors.py, a copy of core/colors.py) and a list "<name> colors.csv"
-says which element is printed in which.
+With --paint every element has the color of its filament (f12_colors.py, a copy of core/colors.py), the backing that of its paint,
+and a list "<name> colors.csv" says which element is printed in which. --frame-color (white, black, light wood, dark wood) colors
+the four sides.
 
 All lengths and heights in mm, the coverage in % of the opening; x = width, y = depth with 0 at the front, z = up. An element is a
 solid named after its number ("Element 07"), or a flat face when its height is 0; it may stick out in front of the frame.
@@ -30,8 +32,8 @@ import os
 import sys
 from pathlib import Path
 
-from f01_rules import PLAY
-from f06_request import ERRORS, add_arguments, colored, plan, write_list
+from f01_rules import FRAME_COLORS, FRAME_DEFAULT, PLAY
+from f06_request import ERRORS, add_arguments, backing_paint, colored, plan, write_list
 from f07_tops import REPORT
 from f08_shapes import Tops, add_arguments as add_top_arguments, build_all, place
 from f09_curves import CHOICES, REPORT as CURVES_REPORT
@@ -80,15 +82,19 @@ def color_of(hex_color: str):
     return out
 
 
-def write_step(f, elements, tops, settings, out: Path, filaments: tuple = ()) -> dict:
+def write_step(f, elements, tops, settings, out: Path, filaments: tuple = (), frame: str = FRAME_DEFAULT,
+               backing: str = "") -> dict:
     """Writes the model; returns how many elements were reduced, left flat and given a slightly changed outline, and with curving
     how many were curved less than asked and left straight."""
     import cadquery as cq
 
     assembly = cq.Assembly(name="Framed Art")
     for name, solid in build_solids(f).items():
-        color = BACKING_COLOR if name == "Backing" else SIDE_COLOR
-        assembly.add(cq.Workplane().add(solid), name=name, color=cq.Color(*color))
+        if name == "Backing":
+            color = color_of(backing) if backing else cq.Color(*BACKING_COLOR)
+        else:
+            color = cq.Color(*SIDE_COLOR) if frame == FRAME_DEFAULT else color_of(FRAME_COLORS[frame])
+        assembly.add(cq.Workplane().add(solid), name=name, color=color)
     digits = max(2, len(str(len(elements))))
     counts = {"reduced": 0, "flat": 0, "outline": 0}
     built = build_all(tops, elements)
@@ -120,9 +126,9 @@ def main(argv=None) -> int:
         return 1
     out = Path(args.out)
     filaments = colored(args, contour, elements)
-    counts = write_step(frame, elements, Tops(args, height_map), args, out, filaments)
-    if filaments:
-        print("wrote %s" % write_list(out, elements, filaments))
+    counts = write_step(frame, elements, Tops(args, height_map), args, out, filaments, args.frame_color, backing_paint(args))
+    if args.paint:
+        print("wrote %s" % write_list(out, elements, filaments, args))
     print("wrote %s (4 sides, the backing, %d elements)" % (out.name, len(elements)))
     if args.top_shape != "flat":
         print(REPORT % (

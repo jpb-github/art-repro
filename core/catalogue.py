@@ -249,15 +249,17 @@ CURVE_KEYS = ("curving", "curve_amount", "curve_randomness", "curve_seed")
 
 
 # the parameters of the colors; "swatch" is the name of the chosen swatch and "swatch_filaments" what the app found under it
-COLOR_KEYS = ("colors", "color_count", "color_vividness", "color_finish", "swatch", "swatch_filaments", "color_by", "color_order",
-              "color_style", "color_regions", "color_seed")
+COLOR_KEYS = ("frame_color", "colors", "color_count", "color_vividness", "color_finish", "swatch", "swatch_filaments",
+              "backing_color", "color_by", "color_order", "color_style", "color_regions", "color_seed")
 
 
 def paint_of(p: Mapping) -> dict | None:
-    """What decides the color of every element (see colors.painted), or None when the elements are not colored."""
+    """What decides the color of every element (see colors.painted) and the paint of the backing, or None when nothing is colored
+    from a swatch."""
     if p["colors"] != "on" or not p["swatch_filaments"]:
         return None
-    return dict(filaments=p["swatch_filaments"], by=p["color_by"], order=p["color_order"], style=p["color_style"],
+    backing = colors.backing_of(colors.decode_filaments(p["swatch_filaments"]), p["backing_color"])
+    return dict(filaments=p["swatch_filaments"], backing=backing.color, backing_name=backing.name, by=p["color_by"], order=p["color_order"], style=p["color_style"],
                 regions=p["color_regions"], seed=p["color_seed"],
                 curve=[p["curving"] == "on", p["curve_seed"], p["curve_amount"], p["curve_randomness"]])
 
@@ -267,7 +269,7 @@ def _color_suffix(p: Mapping) -> str:
     filaments = colors.decode_filaments(p["swatch_filaments"])
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", p["swatch"])[:60].strip(" .") or "colors"
     seed = "-%d" % p["color_seed"] if len(filaments) > 1 and p["color_by"] == "color map" else ""
-    return " in %s%s" % (" ".join(name.split()), seed)
+    return " in %s%s on %s" % (" ".join(name.split()), seed, colors.backing_of(filaments, p["backing_color"]).name)
 
 
 def elements_of(p: Mapping) -> tuple[Element, ...]:
@@ -341,7 +343,9 @@ def _color_params() -> tuple[Param, ...]:
     several = on + "&color_count=2|3|4|5|6"
     mapped = several + "&color_by=color map"
 
-    return (Param("colors", "Colors", "choice", "off", choices=("off", "on"), help="color the elements with filaments"),
+    return (Param("frame_color", "Frame color", "choice", frame_rules.FRAME_DEFAULT, choices=tuple(frame_rules.FRAME_COLORS),
+                  help="the finish of the four sides of the frame"),
+            Param("colors", "Colors", "choice", "off", choices=("off", "on"), help="color the elements with filaments"),
             Param("color_count", "Color count", "choice", "4", choices=("1", "2", "3", "4", "5", "6"), when=on,
                   help="colors of the swatch"),
             Param("color_vividness", "Vividness", "choice", "any", choices=colors.VIVIDNESS, when=on,
@@ -350,6 +354,8 @@ def _color_params() -> tuple[Param, ...]:
                   help="the finish of the filaments"),
             Param("swatch", "Swatch", "text", "", when=on, help="the chosen swatch"),
             Param("swatch_filaments", "Filaments", "text", "", when=on, hidden=True),
+            Param("backing_color", "Backing color", "choice", "white", choices=colors.BACKINGS, when=on,
+                  help="the paint of the backing: white, black, or a tint that harmonizes or contrasts with the swatch"),
             Param("color_by", "Color by", "choice", "color map", choices=colors.BASES, when=several,
                   help="what decides the color of an element; curving: the amount it asks for"),
             Param("color_order", "Color order", "choice", "light to dark", choices=colors.COLOR_ORDERS,
@@ -423,17 +429,22 @@ FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", CONTOUR_INTS), ("Shapes"
 
 def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str], keys: tuple = ()) -> Part:
     def names(p):
-        if paint_of(p) is None:
-            return (name(p),)
         stem, kind = name(p).rsplit(".", 1)
-        stem += _color_suffix(p)
-        return ("%s.%s" % (stem, kind), stem + " colors.csv")
+        painted = paint_of(p) is not None
+        if painted:
+            stem += _color_suffix(p)
+        if p["frame_color"] != frame_rules.FRAME_DEFAULT:
+            stem += " %s frame" % p["frame_color"].capitalize()
+        main = "%s.%s" % (stem, kind)
+        return (main, stem + " colors.csv") if painted else (main,)
 
     def args(p, o):
         opts = []
         paint = paint_of(p)
         if paint is not None:
             opts.append("--paint=" + json.dumps(paint, separators=(",", ":")))
+        if p["frame_color"] != frame_rules.FRAME_DEFAULT:
+            opts.append("--frame-color=" + p["frame_color"])
         for k in FRAME_LENGTHS:
             opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
         for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys:

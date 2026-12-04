@@ -41,7 +41,7 @@ def expected(params):
 def listed(path):
     rows = list(csv.reader(path.read_text(encoding="utf-8-sig").splitlines()))
     assert rows[0] == ["element", "filament", "color", "finish"]
-    return {int(n): colors.Filament(name, color, finish) for n, name, color, finish in rows[1:]}
+    return {int(n): colors.Filament(name, color, finish) for n, name, color, finish in rows[1:] if n.isdigit()}
 
 
 def test_the_filaments_are_written_and_read_back():
@@ -89,9 +89,9 @@ def test_without_colors_or_without_a_swatch_nothing_changes(part, tmp_path):
 def test_the_names_carry_the_swatch_and_a_list_comes_beside(part, tmp_path):
     main, beside = part.invocation(part.normalise(ON), tmp_path).outputs
     stem = main.rsplit(".", 1)[0]
-    assert stem.endswith(" in Lagoon-8") and beside == stem + " colors.csv"
+    assert stem.endswith(" in Lagoon-8 on White") and beside == stem + " colors.csv"
     by_height = part.invocation(part.normalise({**ON, "color_by": "height", "swatch": 'a/b:c*"?. '}), tmp_path).outputs[0]
-    assert by_height.rsplit(".", 1)[0].endswith(" in a b c")
+    assert by_height.rsplit(".", 1)[0].endswith(" in a b c on White")
 
 
 @pytest.mark.parametrize("changes", [{}, {"color_by": "height", "color_order": "dark to light"},

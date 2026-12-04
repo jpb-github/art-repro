@@ -8,10 +8,8 @@ from PySide6.QtWidgets import QWidget
 from app.theme import ACCENT, INK, LINE, MUTED
 from core.colors import LIGHT_INK, ink
 from core.elements import text_size
-from core.frame_rules import Frame, front_view
+from core.frame_rules import FRAME_DEFAULT, Frame, front_styles, front_view
 
-FILLS = {"frame": "#CFA877", "backing": "#DDC598"}
-HIDDEN = {"groove": INK, "edge": "#8A5A2B"}
 MARGIN = 24
 GREY_LOW, GREY_HIGH = 98, 218        # the heights: dark grey for the min height, light grey for the max
 NUMBER_PX, SMALLEST_PX = 14, 6       # the font of the number of an element, in pixels on screen; none that would need less
@@ -85,6 +83,16 @@ class FrontView(QWidget):
         self._color_map = None
         self._color_key = None
         self._color_image: QImage | None = None
+        self._finish = FRAME_DEFAULT
+        self._backing = ""
+
+    def set_finish(self, frame: str = FRAME_DEFAULT, backing: str = "") -> None:
+        """frame: one of FRAME_COLORS, shown in every view; backing: its paint, "#RRGGBB" or "" for wood, shown with "colors"."""
+        self._finish, self._backing = frame, backing
+        self.update()
+
+    def finish(self) -> tuple:
+        return self._finish, self._backing
 
     def set_frame(self, frame: Frame, beziers: tuple = (), cells: tuple = (), height_map=None, elements: tuple = ()) -> None:
         """The frame, the Bezier segments of the paving contour, the cells (each the tuple of its pieces), the height map and the
@@ -206,21 +214,27 @@ class FrontView(QWidget):
             p.drawText(self.rect(), Qt.AlignCenter | Qt.TextWordWrap, self._message)
             return
         scale, ox, oy = self.placing()
+        plain = front_styles(self._finish)
+        styles = front_styles(self._finish, self._backing if self._shade == "colors" else "")
         for s in front_view(f, self._beziers, self._cells):
             points = QPolygonF([QPointF(ox + scale * x, oy + scale * y) for x, y in s.points])
             if s.kind in ("contour", "curved_cell"):
                 path = QPainterPath(points[0])
                 for i in range(1, len(s.points), 3):
                     path.cubicTo(points[i], points[i + 1], points[i + 2])
-                p.setPen(QPen(QColor(ACCENT), 2.0) if s.kind == "contour" else QPen(QColor(INK), 1.0))
+                line = styles[s.kind][1]
+                if s.kind == "contour" and line == plain[s.kind][1]:
+                    line = ACCENT
+                p.setPen(QPen(QColor(line), 2.0 if s.kind == "contour" else 1.0))
                 p.setBrush(Qt.NoBrush)
                 p.drawPath(path)
                 continue
-            pen = QPen(QColor(HIDDEN.get(s.kind, INK)), 1.0)
+            fill, line, _ = styles[s.kind]
+            pen = QPen(QColor(line), 1.0)
             if s.dashed:
                 pen.setDashPattern([6, 4])
             p.setPen(pen)
-            p.setBrush(QBrush(QColor(FILLS[s.kind])) if s.kind in FILLS else Qt.NoBrush)
+            p.setBrush(QBrush(QColor(fill)) if fill != "none" else Qt.NoBrush)
             if s.closed:
                 p.drawPolygon(points)
             else:

@@ -107,15 +107,57 @@ _SVG_STYLE = {"frame": ("#CFA877", "#1F2A30", 0.5), "backing": ("#DDC598", "#1F2
               "contour": ("none", "#A5473D", 0.7), "groove": ("none", "#1F2A30", 0.25), "edge": ("none", "#8A5A2B", 0.25)}
 
 
-def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers: tuple = (), fills: tuple = ()) -> str:
+# the finishes of the frame; light wood is the default, and its color the one of the sides in _SVG_STYLE
+FRAME_COLORS = {"white": "#FFFFFF", "black": "#000000", "light wood": "#CFA877", "dark wood": "#6B4A2F"}
+FRAME_DEFAULT = "light wood"
+INK, PALE_INK = "#1F2A30", "#D8DCDE"            # lines on light and on dark surfaces
+DARK_BELOW = 0.18                               # relative luminance of a surface that needs pale lines
+LEAST_CONTRAST = 2.5                            # of the contour against a painted backing
+
+
+def _luminance(color: str) -> float:
+    r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    r, g, b = (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in (r, g, b))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def front_styles(frame: str = FRAME_DEFAULT, backing: str = "") -> dict:
+    """kind of shape -> (fill, line color, line width) of the front view with this frame finish and backing paint ("": wood).
+    Lines that would not be seen on a dark surface turn pale; a contour too near the paint takes the color of the other lines."""
+    styles = dict(_SVG_STYLE)
+
+    def restyle(kind, fill=None, line=None):
+        old = styles[kind]
+        styles[kind] = (fill or old[0], line or old[1], old[2])
+
+    restyle("frame", fill=FRAME_COLORS[frame])
+    if _luminance(FRAME_COLORS[frame]) < DARK_BELOW:
+        for kind in ("mitre", "groove", "edge"):
+            restyle(kind, line=PALE_INK)
+    if backing:
+        restyle("backing", fill=backing)
+        paint = _luminance(backing)
+        line = PALE_INK if paint < DARK_BELOW else INK
+        for kind in ("cell", "curved_cell"):
+            restyle(kind, line=line)
+        low, high = sorted((paint, _luminance(styles["contour"][1])))
+        if (high + 0.05) / (low + 0.05) < LEAST_CONTRAST:
+            restyle("contour", line=line)
+    return styles
+
+
+def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers: tuple = (), fills: tuple = (),
+             frame: str = FRAME_DEFAULT, backing: str = "") -> str:
     """The front view as an SVG drawn at true size; numbers: (number, (x, y) of its middle, font size) written over the drawing.
-    fills: for colored elements, of every cell (its color, the color of its number); cells and numbers are then in one order."""
+    fills: for colored elements, of every cell (its color, the color of its number); cells and numbers are then in one order.
+    frame: one of FRAME_COLORS; backing: the paint of the backing, "#RRGGBB", or "" for wood."""
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<svg xmlns="http://www.w3.org/2000/svg" width="%gmm" height="%gmm" viewBox="0 0 %g %g">' % (
                  f.width, f.height, f.width, f.height)]
     painted = iter(fills)
+    styles = front_styles(frame, backing)
     for s in front_view(f, beziers, cells):
-        fill, stroke, thickness = _SVG_STYLE[s.kind]
+        fill, stroke, thickness = styles[s.kind]
         if fills and s.kind in ("cell", "curved_cell"):
             fill = next(painted)[0]
         if s.kind in ("contour", "cell", "curved_cell"):
@@ -132,6 +174,6 @@ def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers:
             "polygon" if s.closed else "polyline", " ".join("%g,%g" % p for p in s.points), fill, stroke, thickness, dash))
     for i, (number, (x, y), size) in enumerate(numbers):   # the digits are 0.72 of the font high: half of it below the middle
         lines.append('  <text x="%.4f" y="%.4f" font-family="Arial, sans-serif" font-size="%.4f" text-anchor="middle" '
-                     'fill="%s">%d</text>' % (x, y + 0.36 * size, size, fills[i][1] if fills else "#1F2A30", number))
+                     'fill="%s">%d</text>' % (x, y + 0.36 * size, size, fills[i][1] if fills else styles["cell"][1], number))
     lines.append("</svg>")
     return "\n".join(lines) + "\n"

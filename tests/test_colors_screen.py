@@ -166,6 +166,9 @@ def test_nothing_overlaps_at_any_window_size(qapp, tmp_path, width, height):
         listed, note = tab.swatch_list.list.geometry(), tab.swatch_list.note.geometry()
         assert listed.bottom() < note.top() and note.bottom() < tab.swatch_list.height()
         assert note.height() >= tab.swatch_list.note.heightForWidth(note.width())
+        rows = tab.backing_list
+        assert rows.count() == 6 and rows.viewport().height() >= sum(rows.sizeHintForRow(i) for i in range(6))
+        assert rows.horizontalScrollBar().maximum() == 0 and rows.verticalScrollBar().maximum() == 0
     finally:
         window.close()
 

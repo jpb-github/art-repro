@@ -2,7 +2,7 @@
 and the numbered elements with their heights."""
 import json
 
-from f01_rules import FrameError, plan_frame
+from f01_rules import FRAME_COLORS, FRAME_DEFAULT, FrameError, plan_frame
 from f02_contour import ContourError, plan_contour
 from f03_paving import PavingError, plan_paving
 from f04_heights import HeightError, plan_height_map
@@ -23,10 +23,19 @@ def colored(args, contour, elements) -> tuple:
     return painted(json.loads(args.paint), contour.beziers, elements) if args.paint else ()
 
 
-def write_list(out, elements, filaments) -> str:
-    """The list of the filaments beside the file `out`; its name."""
+def backing_paint(args) -> str:
+    """The paint of the backing, "#RRGGBB"; "" when it stays wood."""
+    return json.loads(args.paint).get("backing", "") if args.paint else ""
+
+
+def write_list(out, elements, filaments, args) -> str:
+    """The list of the filaments and paints beside the file `out`; its name."""
+    paint = json.loads(args.paint)
+    extra = [("backing", paint["backing_name"] + " paint", paint["backing"], "paint")] if "backing" in paint else []
+    if args.frame_color != FRAME_DEFAULT:
+        extra.append(("frame", args.frame_color.capitalize(), FRAME_COLORS[args.frame_color], "frame"))
     beside = out.with_name(out.stem + " colors.csv")
-    beside.write_text(list_text(elements, filaments), encoding="utf-8-sig", newline="\n")
+    beside.write_text(list_text(elements, filaments, extra), encoding="utf-8-sig", newline="\n")
     return beside.name
 
 
@@ -35,6 +44,7 @@ def add_arguments(ap) -> None:
         for name in names:
             ap.add_argument("--" + name.replace("_", "-"), type=kind, required=True, dest=name)
     ap.add_argument("--paint", default="", help="how the elements are colored, as JSON; not given: not colored")
+    ap.add_argument("--frame-color", default=FRAME_DEFAULT, choices=tuple(FRAME_COLORS), help="the finish of the four sides")
     ap.add_argument("--out", required=True)
 
 

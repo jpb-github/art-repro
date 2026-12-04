@@ -157,6 +157,68 @@ def suits(filament: Filament, kind: str) -> bool:
     return kind == "any" or is_neutral(filament.color) or kind in vividness(filament.color)
 
 
+# ---------------------------------------------------------------- the paint colors of the backing
+
+BACKINGS = ("white", "black", "harmony light", "harmony dark", "contrast light", "contrast dark")
+BACKING_LIGHT = (0.90, 0.04)    # lightness and chroma of a pale tint
+BACKING_DARK = (0.30, 0.06)     # and of a deep shade
+HUE_NEAR = 40.0                 # degrees: filaments this near in hue count together towards the main hue
+WARM_HUE, COOL_HUE = 70.0, 250.0        # for a swatch without any hue
+
+
+@dataclass(frozen=True)
+class Backing:
+    choice: str                 # one of BACKINGS: its place in the list, whatever the swatch
+    name: str
+    color: str
+
+
+def screen_color(light: float, chroma: float, hue: float) -> str:
+    """"#RRGGBB" of a color given in OKLCH; one that a screen cannot show loses chroma, not hue."""
+    while True:
+        a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
+        long = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3
+        medium = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3
+        short = (light - 0.0894841775 * a - 1.2914855480 * b) ** 3
+        rgb = (4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
+               -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
+               -0.0041960863 * long - 0.7034186147 * medium + 1.7076127310 * short)
+        if chroma < 0.001 or all(-0.0001 <= v <= 1.0001 for v in rgb):
+            break
+        chroma *= 0.95
+    rgb = (min(max(v, 0.0), 1.0) for v in rgb)
+    return "#" + "".join("%02X" % round(255 * (12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)) for v in rgb)
+
+
+def main_hue(filaments) -> float | None:
+    """The hue where the swatch has most color: the chroma of the filaments near in hue adds up. None without any hue."""
+    hued = [(chroma, hue) for _, chroma, hue in sorted(oklch(f.color) for f in filaments) if chroma >= NEUTRAL_CHROMA]
+    if not hued:
+        return None
+    groups = [[(c, h) for c, h in hued if _hue_gap(h, middle) <= HUE_NEAR] for _, middle in hued]
+    best = max(groups, key=lambda g: sum(c for c, _ in g))
+    x = sum(c * math.cos(math.radians(h)) for c, h in best)
+    y = sum(c * math.sin(math.radians(h)) for c, h in best)
+    return math.degrees(math.atan2(y, x)) % 360
+
+
+def backings(filaments) -> tuple:
+    """The six paint colors that go with a swatch, always in the order of BACKINGS."""
+    main = main_hue(filaments)
+    if main is None:
+        hues, names = (WARM_HUE, COOL_HUE), ("Warm light", "Warm dark", "Cool light", "Cool dark")
+    else:
+        hues, names = (main, (main + 180) % 360), ("Harmony light", "Harmony dark", "Contrast light", "Contrast dark")
+    shades = [screen_color(light, chroma, hue) for hue in hues for light, chroma in (BACKING_LIGHT, BACKING_DARK)]
+    return tuple(Backing(*entry) for entry in zip(BACKINGS, ("White", "Black") + names, ("#FFFFFF", "#000000", *shades)))
+
+
+def backing_of(filaments, choice: str) -> Backing:
+    """The paint color at this place of the list; white for a choice there is not."""
+    found = backings(filaments)
+    return next((b for b in found if b.choice == choice), found[0])
+
+
 # ---------------------------------------------------------------- swatches
 
 APART = 0.07                    # the least difference between two colors of a swatch
@@ -511,13 +573,15 @@ def painted(paint: dict, contour_beziers, elements) -> tuple:
     return tuple(swatch[i] for i in found)
 
 
-def list_text(elements, filaments) -> str:
-    """The list of which element is printed in which filament, as the text of a CSV file."""
+def list_text(elements, filaments, extra=()) -> str:
+    """The list of which element is printed in which filament, as the text of a CSV file; extra: lines after the elements, for the
+    other surfaces (what, name, color, finish)."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(("element", "filament", "color", "finish"))
     for e, f in sorted(zip(elements, filaments), key=lambda pair: pair[0].number):
         writer.writerow((e.number, f.name, f.color, f.finish))
+    writer.writerows(extra)
     return out.getvalue()
 
 
