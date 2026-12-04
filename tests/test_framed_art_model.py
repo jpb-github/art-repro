@@ -1,4 +1,5 @@
 """The 3D generator, run for real; the STEP file is read back with CadQuery."""
+import argparse
 import math
 import subprocess
 import sys
@@ -152,5 +153,5 @@ def test_a_paving_without_cells_still_gives_a_model(tmp_path, monkeypatch):
     import build_model
 
     p = PART.normalise({})
-    build_model.write_step(frame_of(p), (), None, tmp_path / "empty.step")
+    build_model.write_step(frame_of(p), (), None, argparse.Namespace(curving="off"), tmp_path / "empty.step")
     assert sorted(parts(tmp_path / "empty.step")) == sorted(NAMES)

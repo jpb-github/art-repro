@@ -9,7 +9,10 @@ Usage: python build_model.py --width 300 --height 200 --border 18 --depth 50 --b
        --top-shape faceted --top-angle 25 --top-facets 5 --top-cut-depth 6 --top-bulge 4 --top-edge-radius 1 --top-border 1.2
        --top-depth 15 --top-border-edge flat --top-bevel 1 --top-follow 100 --top-dish-depth 7 --top-rim 1.2 --top-cup-size 10
        --top-wall 1.2 --top-cup-depth 12 --top-seed 4 --curving off --curve-amount 30 --curve-randomness 50 --curve-seed 0
-       --out "frame.step"
+       --out "frame.step" [--paint=<JSON: filaments, by, order, style, regions, seed, curve>]
+
+With --paint every element has the color of its filament (f12_colors.py, a copy of core/colors.py) and a list "<name> colors.csv"
+says which element is printed in which.
 
 All lengths and heights in mm, the coverage in % of the opening; x = width, y = depth with 0 at the front, z = up. An element is a
 solid named after its number ("Element 07"), or a flat face when its height is 0; it may stick out in front of the frame.
@@ -28,7 +31,7 @@ import sys
 from pathlib import Path
 
 from f01_rules import PLAY
-from f06_request import ERRORS, add_arguments, plan
+from f06_request import ERRORS, add_arguments, colored, plan, write_list
 from f07_tops import REPORT
 from f08_shapes import Tops, add_arguments as add_top_arguments, build_all, place
 from f09_curves import CHOICES, REPORT as CURVES_REPORT
@@ -67,7 +70,17 @@ def build_solids(f) -> dict:
     return solids
 
 
-def write_step(f, elements, tops, settings, out: Path) -> dict:
+def color_of(hex_color: str):
+    """The color of "#RRGGBB", written into the STEP file with these numbers."""
+    import cadquery as cq
+    from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_sRGB
+
+    out = cq.Color()
+    out.wrapped = Quantity_ColorRGBA(Quantity_Color(*(int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)), Quantity_TOC_sRGB), 1.0)
+    return out
+
+
+def write_step(f, elements, tops, settings, out: Path, filaments: tuple = ()) -> dict:
     """Writes the model; returns how many elements were reduced, left flat and given a slightly changed outline, and with curving
     how many were curved less than asked and left straight."""
     import cadquery as cq
@@ -85,8 +98,9 @@ def write_step(f, elements, tops, settings, out: Path) -> dict:
             counts[note] += 1
     if settings.curving == "on":
         shapes, counts["less"], counts["straight"] = curve_all(shapes, elements, settings, f)
-    for e, shape in zip(elements, shapes):
-        assembly.add(cq.Workplane().add(place(f, shape)), name="Element %0*d" % (digits, e.number), color=cq.Color(*ELEMENT_COLOR))
+    painted = [color_of(x.color) for x in filaments] if filaments else [cq.Color(*ELEMENT_COLOR)] * len(elements)
+    for e, shape, color in zip(elements, shapes, painted):
+        assembly.add(cq.Workplane().add(place(f, shape)), name="Element %0*d" % (digits, e.number), color=color)
     temp = out.with_name("partial_" + out.name)
     assembly.export(str(temp), exportType="STEP")
     os.replace(temp, out)
@@ -100,12 +114,15 @@ def main(argv=None) -> int:
     add_curve_arguments(ap)
     args = ap.parse_args(argv)
     try:
-        frame, _, _, elements, height_map = plan(args)
+        frame, contour, _, elements, height_map = plan(args)
     except ERRORS as e:
         print("FAILED: %s" % e)
         return 1
     out = Path(args.out)
-    counts = write_step(frame, elements, Tops(args, height_map), args, out)
+    filaments = colored(args, contour, elements)
+    counts = write_step(frame, elements, Tops(args, height_map), args, out, filaments)
+    if filaments:
+        print("wrote %s" % write_list(out, elements, filaments))
     print("wrote %s (4 sides, the backing, %d elements)" % (out.name, len(elements)))
     if args.top_shape != "flat":
         print(REPORT % (

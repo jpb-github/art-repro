@@ -1,0 +1,156 @@
+# Sample filaments, made up: replace with your own in filaments.csv of the settings folder.
+name,color,finish
+Sample matte snow,#F4F4F0,matte
+Sample matte ivory,#EFE6D2,matte
+Sample matte sand,#D9C3A0,matte
+Sample matte desert tan,#C8A276,matte
+Sample matte latte,#B08A6A,matte
+Sample matte caramel,#A86B34,matte
+Sample matte terracotta,#B5563C,matte
+Sample matte brick,#8E3B2E,matte
+Sample matte rust,#A8481F,matte
+Sample matte cocoa,#6B4A38,matte
+Sample matte bark,#4E3B2C,matte
+Sample matte charcoal,#33363A,matte
+Sample matte black,#141516,matte
+Sample matte ash grey,#9A9C9E,matte
+Sample matte stone,#7C7A73,matte
+Sample matte slate,#56646E,matte
+Sample matte fog,#C9CDD0,matte
+Sample matte cherry,#B3202E,matte
+Sample matte red,#D7342A,matte
+Sample matte wine,#6E1F33,matte
+Sample matte coral,#F26B5B,matte
+Sample matte salmon,#F39A87,matte
+Sample matte peach,#F8C3A4,matte
+Sample matte blush,#F1CBCB,matte
+Sample matte rose,#D9808F,matte
+Sample matte raspberry,#B72C62,matte
+Sample matte magenta,#C93C8E,matte
+Sample matte orchid,#B06AB3,matte
+Sample matte lavender,#B9A8DC,matte
+Sample matte lilac,#D6C6E4,matte
+Sample matte violet,#6D4A9E,matte
+Sample matte plum,#5B2C5E,matte
+Sample matte midnight,#1B2547,matte
+Sample matte navy,#223A66,matte
+Sample matte cobalt,#2456B0,matte
+Sample matte sky,#6FB1E4,matte
+Sample matte powder blue,#BBD7EC,matte
+Sample matte denim,#4F6F93,matte
+Sample matte petrol,#14606E,matte
+Sample matte teal,#168C8C,matte
+Sample matte turquoise,#2FBFB3,matte
+Sample matte aqua,#9ADBD3,matte
+Sample matte mint,#BCE4C6,matte
+Sample matte sage,#93A98C,matte
+Sample matte moss,#6C7B3A,matte
+Sample matte olive,#7E7A34,matte
+Sample matte forest,#24503A,matte
+Sample matte pine,#16382E,matte
+Sample matte leaf,#4F9A45,matte
+Sample matte apple,#8CC43C,matte
+Sample matte lime,#C3DA3D,matte
+Sample matte lemon,#F5DF4D,matte
+Sample matte butter,#F7E7A1,matte
+Sample matte sunflower,#F5BB1E,matte
+Sample matte mustard,#C9972B,matte
+Sample matte amber,#E48A1D,matte
+Sample matte tangerine,#EE6B1F,matte
+Sample matte apricot,#F4A259,matte
+Sample normal white,#FDFDFB,normal
+Sample normal cream,#F5EBC8,normal
+Sample normal beige,#DCCBAE,normal
+Sample normal khaki,#A39461,normal
+Sample normal brown,#7A4B2A,normal
+Sample normal chocolate,#4A2C1E,normal
+Sample normal black,#0B0B0C,normal
+Sample normal grey,#8B8E92,normal
+Sample normal silver grey,#BFC3C7,normal
+Sample normal graphite,#45494F,normal
+Sample normal scarlet,#E3121B,normal
+Sample normal crimson,#A50F2D,normal
+Sample normal burgundy,#741B2E,normal
+Sample normal vermilion,#F0481F,normal
+Sample normal orange,#FF7A00,normal
+Sample normal light orange,#FFA629,normal
+Sample normal gold yellow,#FFC20E,normal
+Sample normal yellow,#FFE500,normal
+Sample normal pale yellow,#FFF29B,normal
+Sample normal chartreuse,#B7E000,normal
+Sample normal grass,#43B02A,normal
+Sample normal green,#009A44,normal
+Sample normal emerald,#007A53,normal
+Sample normal dark green,#0F4D2A,normal
+Sample normal army green,#5A6338,normal
+Sample normal pale green,#B5E3A8,normal
+Sample normal seafoam,#9FE0C0,normal
+Sample normal cyan,#00AFD7,normal
+Sample normal ocean,#0077A8,normal
+Sample normal blue,#0057B8,normal
+Sample normal royal blue,#1B3FA6,normal
+Sample normal dark blue,#14264F,normal
+Sample normal ice,#D3ECF5,normal
+Sample normal baby blue,#9CCBEE,normal
+Sample normal periwinkle,#8791E0,normal
+Sample normal indigo,#3D348B,normal
+Sample normal purple,#6A2C91,normal
+Sample normal light purple,#A77BCA,normal
+Sample normal fuchsia,#E0218A,normal
+Sample normal hot pink,#FF4F9A,normal
+Sample normal pink,#F78FB3,normal
+Sample normal baby pink,#F9D0DC,normal
+Sample normal coral pink,#FF6F6A,normal
+Sample normal melon,#FF9E7A,normal
+Sample normal skin,#EFC1A0,normal
+Sample normal mahogany,#6A2F23,normal
+Sample normal ochre,#B9812F,normal
+Sample normal dusty blue,#7E9AB3,normal
+Sample silk pearl,#ECEAE2,silk
+Sample silk champagne,#E3CFA6,silk
+Sample silk gold,#D4A62A,silk
+Sample silk rose gold,#D69A8B,silk
+Sample silk copper,#B8663F,silk
+Sample silk bronze,#8F6A35,silk
+Sample silk silver,#C4C8CC,silk
+Sample silk onyx,#1E1F23,silk
+Sample silk ruby,#B5172F,silk
+Sample silk sunset orange,#F2701D,silk
+Sample silk canary,#F8D21C,silk
+Sample silk lime silk,#A9D52F,silk
+Sample silk jade,#1F9D6C,silk
+Sample silk peacock,#087E8B,silk
+Sample silk sapphire,#1D4FBF,silk
+Sample silk ice blue,#A9D2EE,silk
+Sample silk amethyst,#7B45AE,silk
+Sample silk orchid silk,#C45AB3,silk
+Sample silk flamingo,#F2759E,silk
+Sample silk mint silk,#AEE3C8,silk
+Sample silk lilac silk,#CBB5E8,silk
+Sample silk peach silk,#F7BC9C,silk
+Sample silk deep sea,#143F5C,silk
+Sample silk garnet,#7C1F2B,silk
+Sample silk olive gold,#9C8A2E,silk
+Sample silk coral silk,#F2685C,silk
+Sample metallic steel,#8D939A,metallic
+Sample metallic gunmetal,#4A4F57,metallic
+Sample metallic aluminium,#B7BBC0,metallic
+Sample metallic brass,#B59A4A,metallic
+Sample metallic antique gold,#A98B35,metallic
+Sample metallic copper metal,#A65D3C,metallic
+Sample metallic bronze metal,#7C5C36,metallic
+Sample metallic iron red,#8C352C,metallic
+Sample metallic metal red,#A81F2B,metallic
+Sample metallic burnt orange,#B85A1E,metallic
+Sample metallic metal green,#2F6B4A,metallic
+Sample metallic verdigris,#4E9A8A,metallic
+Sample metallic metal teal,#17707C,metallic
+Sample metallic metal blue,#27508F,metallic
+Sample metallic night blue,#202C4E,metallic
+Sample metallic metal violet,#5A417F,metallic
+Sample metallic metal pink,#B86A87,metallic
+Sample metallic pewter,#6F726F,metallic
+Sample metallic black metal,#222428,metallic
+Sample metallic moss metal,#6E7442,metallic
+Sample metallic champagne metal,#C9B58C,metallic
+Sample metallic frost blue,#A7C0D6,metallic

@@ -82,6 +82,12 @@ QTableWidget#pieceTable {{ background: #fff; border: 1px solid {LINE}; border-ra
 QTableWidget#pieceTable QHeaderView::section {{ background: {SLATE}; color: {SLATE_TEXT}; border: none; padding: 6px 8px; }}
 QLabel#pieceTotal {{ color: {MUTED}; }}
 
+/* ---- list of swatches (Framed Art) ---- */
+QListWidget#swatchList {{ background: #fff; border: 1px solid {LINE}; border-radius: 5px; outline: 0; }}
+QListWidget#swatchList::item {{ padding: 2px 4px; }}
+QListWidget#swatchList::item:disabled {{ color: {MUTED}; }}
+QListWidget#swatchList::item:selected {{ background: {ACCENT_TINT}; color: {INK}; }}
+
 /* ---- inputs ---- */
 QLineEdit, QComboBox {{ background: #fff; border: 1px solid #BAC4C8; border-radius: 5px; padding: 5px 8px;
                        min-height: 20px; selection-background-color: {TEAL}; selection-color: #fff; }}

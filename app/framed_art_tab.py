@@ -3,6 +3,9 @@ the catalogue, in collapsible groups whose open state is remembered) on the left
 behind it, the seed of the contour, the area it covers, the number of cells and the heights. "2D view" saves that view as an SVG with
 the elements numbered, "3D model" saves a STEP file of the frame with every element extruded to its height.
 
+With colors on, the group "Colors" lists the swatches that the filaments make (the sample of app/assets, or the user's
+filaments.csv of the settings folder), the chosen one colors the elements, and "Colors" is a third thing the view can show.
+
 The contour, the cells, the height map and the element tops are random, each with its own seed: the tab draws them at each launch
 and one of them on "New shape", "New paving", "New heights" or "New tops" (for the top shapes that draw something); a typed seed
 brings its draw back. The seeds are not remembered between launches. The
@@ -14,6 +17,8 @@ generate_requested(part, params) with the normalised parameters (the seeds among
 parts have the same parameters.
 """
 import random
+from collections import Counter
+from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QRadioButton, QVBoxLayout, QWidget
@@ -22,14 +27,17 @@ from app import settings
 from app.front_view import FrontView
 from app.param_form import ParamForm, _scrolling
 from app.paving_job import PavingJob
-from core.catalogue import CELL_KEYS, MAP_KEYS, SEEDS, contour_of, frame_of, get_part, height_map_of, paving_of
+from app.swatch_list import SwatchList
+from core import colors
+from core.catalogue import CELL_KEYS, MAP_KEYS, SEEDS, contour_of, frame_of, get_part, height_map_of, paint_of, paving_of
 from core.elements import give_heights, number_elements
 from core.tops import RANDOM_SHAPES
 
 HINT = ("A wooden frame with room behind its backing for the electronics; the red contour bounds the paving. All dimensions "
         "in mm. 2D view saves an SVG at true size, 3D model a STEP file.")
 NO_VIEW = "Nothing to draw: the form has an error."
-SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed", "curve_seed")
+SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed", "curve_seed", "color_seed")
+SAMPLE_FILAMENTS = Path(__file__).resolve().parent / "assets" / "filaments.csv"
 MAP_SHAPE = ("width", "height", "border", "segments", "coverage", "randomness", "seed")      # the contour the map fills
 SLOW_CELLS = {True: 0, False: 100}           # loose (True) or fitted cells: above this number they are computed beside the window
 OUT_OF_DATE = "out of date, press New paving"
@@ -48,6 +56,18 @@ def _heights_text(params: dict, m, elements: tuple) -> str:
     else:
         levels = "levels %s mm" % " / ".join("%.3g" % v for v in m.levels)
     return "Heights: %d regions, %s, seed %d" % (m.regions, levels, params["map_seed"])
+
+
+def _library_note(library, folder: Path) -> tuple:
+    """(the line under the swatches, its tooltip): which filaments are listed and what could not be read."""
+    if library.user:
+        text = "Your filaments: %d" % len(library.filaments)
+    else:
+        text = "Sample filaments (made up); yours: filaments.csv in the settings folder"
+    if library.problems:
+        more = " and %d more" % (len(library.problems) - 1) if len(library.problems) > 1 else ""
+        text += ". %s%s" % (library.problems[0], more)
+    return text, "\n".join((str(folder / "filaments.csv"), "one filament per line: name,#RRGGBB,finish", *library.problems))
 
 
 def _placed(params: dict, stop=None) -> tuple:
@@ -73,7 +93,16 @@ class FramedArtTab(QWidget):
         self._paving = None                      # (cell key, (paving, elements)) of the last paving placed
         self._map = None                         # (map key, height map) as drawn
         self.paving_job = PavingJob(_placed, self)
-        self.form = ParamForm(self._front)
+        folder = settings.data_dir()
+        self.library = colors.load_library(SAMPLE_FILAMENTS, folder / "filaments.csv")
+        self.swatch_list = SwatchList()
+        text, tip = _library_note(self.library, folder)
+        self.swatch_list.note.setText(text)
+        self.swatch_list.note.setToolTip(tip)
+        self._swatches: dict = {}                # (count, vividness, finish) -> the swatches
+        self._color_map = None                   # (key, color map) as last drawn
+        self._colored = False                    # colors were on at the last look
+        self.form = ParamForm(self._front, fields={"swatch": self.swatch_list})
         self.form.restore(settings.load_form("framed_art"))
         opened = settings.load_open("framed_art")
         if opened is not None:
@@ -99,6 +128,8 @@ class FramedArtTab(QWidget):
         self.tops_button.setToolTip("Draw a new random seed for the top shapes (3D model only)")
         self.curves_button = QPushButton("New curves")
         self.curves_button.setToolTip("Draw a new random seed for the curving of the elements (3D model only)")
+        self.colors_button = QPushButton("New colors")
+        self.colors_button.setToolTip("Draw a new random seed for the color map")
         self.front_button = QPushButton("2D view")
         self.front_button.setToolTip("Save the front view as an SVG file")
         self.model_button = QPushButton("3D model")
@@ -115,15 +146,20 @@ class FramedArtTab(QWidget):
         self.map_toggle.setChecked(True)
         self.elements_toggle = QRadioButton("Element heights")
         self.elements_toggle.setToolTip("Show every element in the grey of its height")
+        self.colors_toggle = QRadioButton("Colors")
+        self.colors_toggle.setToolTip("Show every element in the color of its filament")
+        self.colors_toggle.hide()
+        self._greys = self.map_toggle                # the choice to go back to when the colors are switched off
         titles = QVBoxLayout()
         titles.setSpacing(6)
         titles.addWidget(title)
         titles.addWidget(subtitle)
-        head = QHBoxLayout()                                    # the title on the left, what the view shows in grey on the right
+        head = QHBoxLayout()                                    # the title on the left, what the view shows on the right
         head.setSpacing(18)
         head.addLayout(titles, 1)
         head.addWidget(self.map_toggle, 0, Qt.AlignBottom)
         head.addWidget(self.elements_toggle, 0, Qt.AlignBottom)
+        head.addWidget(self.colors_toggle, 0, Qt.AlignBottom)
         rule = QFrame()
         rule.setObjectName("rule")
         buttons = QHBoxLayout()                                 # the bottom row: the help on the left, the buttons on the right
@@ -137,7 +173,7 @@ class FramedArtTab(QWidget):
         right.addWidget(self.view, 1)
         right.addWidget(self.summary_label)
         # under the view: the buttons that draw it again, and below them those for the 3D model only
-        for row in ((self.shape_button, self.paving_button, self.heights_button), (self.tops_button, self.curves_button)):
+        for row in ((self.shape_button, self.paving_button, self.heights_button), (self.tops_button, self.curves_button, self.colors_button)):
             draws = QHBoxLayout()
             draws.setSpacing(10)
             draws.addStretch(1)
@@ -177,7 +213,9 @@ class FramedArtTab(QWidget):
         self.heights_button.clicked.connect(lambda: self.new_seed("map_seed"))
         self.tops_button.clicked.connect(lambda: self.new_seed("top_seed"))
         self.curves_button.clicked.connect(lambda: self.new_seed("curve_seed"))
-        self.elements_toggle.toggled.connect(lambda on: self.view.set_shade("elements" if on else "map"))
+        self.colors_button.clicked.connect(lambda: self.new_seed("color_seed"))
+        for toggle, shade in ((self.map_toggle, "map"), (self.elements_toggle, "elements"), (self.colors_toggle, "colors")):
+            toggle.toggled.connect(lambda on, shade=shade: self.view.set_shade(shade) if on else None)
         self.paving_job.finished.connect(self._paving_done)
         self._update_buttons()
         self._update_view()
@@ -185,7 +223,8 @@ class FramedArtTab(QWidget):
     def _remember(self) -> None:
         """The last valid values of the form are kept for the next launch, except the seeds."""
         if self.form.is_valid() and not self._holding:
-            settings.remember_form("framed_art", {k: v for k, v in self.form.raw().items() if k not in SEED_FIELDS})
+            settings.remember_form("framed_art", {k: v for k, v in self.form.raw().items()
+                                                  if k not in SEED_FIELDS + ("swatch_filaments",)})
 
     def _seed_text(self, name: str) -> str:
         return str(self.form.raw()[name]).strip()
@@ -225,10 +264,70 @@ class FramedArtTab(QWidget):
         shape = str(self.form.raw()["top_shape"]).lower()
         self.tops_button.setEnabled(self.form.is_valid() and shape in RANDOM_SHAPES)
         self.curves_button.setEnabled(self.form.is_valid() and str(self.form.raw()["curving"]).lower() == "on")
+        params = self.form.params()
+        paint = paint_of(params) if params else None
+        self.colors_button.setEnabled(bool(paint) and paint["by"] == "color map" and len(colors.decode_filaments(paint["filaments"])) > 1)
+
+    def _swatches_of(self, count: int, vividness: str, finish: str):
+        key = (count, vividness, finish)
+        if key not in self._swatches:
+            self._swatches[key] = colors.swatches(self.library.filaments, *key)
+        return self._swatches[key]
+
+    def _sync_swatches(self) -> None:
+        """The list holds the swatches of the choices, one of them is chosen, and the form carries its filaments."""
+        raw = self.form.raw()
+        on = str(raw["colors"]).lower() == "on"
+        if on:
+            found = self._swatches_of(int(raw["color_count"]), str(raw["color_vividness"]).lower(), str(raw["color_finish"]).lower())
+            self.swatch_list.set_swatches(found)
+            pick = colors.chosen(found, str(raw["swatch"]))
+            held, self._holding = self._holding, True
+            if pick:
+                self.form.set_value("swatch", pick.name)
+            self.form.set_value("swatch_filaments", colors.encode_filaments(pick.filaments) if pick else "")
+            self._holding = held
+        if on != self._colored:                          # switching on shows the colors, off goes back
+            self._colored = on
+            if on:
+                self._greys = self.elements_toggle if self.elements_toggle.isChecked() else self.map_toggle
+            self.colors_toggle.setVisible(on)
+            (self.colors_toggle if on else self._greys if self.colors_toggle.isChecked() else
+             self.elements_toggle if self.elements_toggle.isChecked() else self.map_toggle).setChecked(True)
+
+    def _colors_of(self, params: dict, contour, elements: tuple) -> str:
+        """Gives the view its colors; the line of the summary about them ("" with colors off)."""
+        if params["colors"] != "on":
+            self.view.set_colors()
+            return ""
+        paint = paint_of(params)
+        if paint is None:
+            self.view.set_colors()
+            return "Colors: no filament has this shininess and vividness, change one of them"
+        swatch = colors.decode_filaments(paint["filaments"])
+        color_map = None
+        if paint["by"] == "color map":
+            key = tuple(params[k] for k in MAP_SHAPE) + (paint["style"], paint["regions"], paint["seed"], len(swatch))
+            if self._color_map is None or self._color_map[0] != key:
+                self._color_map = (key, colors.plan_color_map(contour.beziers, paint["style"], paint["regions"], len(swatch),
+                                                              paint["seed"]))
+            color_map = self._color_map[1]
+        found = colors.element_colors(elements, len(swatch), paint["by"], color_map=color_map, order=paint["order"],
+                                      curve=tuple(paint["curve"]))
+        self.view.set_colors(tuple(swatch[i].color for i in found), color_map, tuple(f.color for f in swatch))
+        used = Counter(found)
+        line = "Colors: %s: %s" % (params["swatch"], ", ".join(
+            "%s \u00d7%d" % (f.name, used[i]) if elements else f.name for i, f in enumerate(swatch)))
+        if len(swatch) < int(params["color_count"]):
+            line += " (only %d color%s possible)" % (len(swatch), "s" if len(swatch) > 1 else "")
+        note = colors.one_color_note(paint["by"], found, paint["curve"][0])
+        return line + (" (%s)" % note if note else "")
 
     def _update_view(self) -> None:
         if self._holding:
             return
+        self._sync_swatches()
+        self._update_buttons()
         self._params = params = self.form.params()
         if params is None:
             self.paving_job.cancel()
@@ -292,10 +391,12 @@ class FramedArtTab(QWidget):
         else:
             cells = "%d cell%s (asked about %d), average %.1f cm\u00b2, seed %d" % (
                 len(paving.cells), "s" if len(paving.cells) > 1 else "", paving.asked, paving.average / 100, params["paving_seed"])
+        colored = self._colors_of(params, c, elements)
         self.summary_label.setText("Backing %g x %g mm, %g mm in front of it, %g mm behind (electronics)\n"
                                    "Contour: seed %d, %s (%.0f cm\u00b2)\nPaving: %s\n%s" % (
                                        f.backing_w, f.backing_h, f.front_space, f.rear_space, params["seed"], covers, c.area / 100,
-                                       cells, _heights_text(params, self._map[1], elements)))
+                                       cells, _heights_text(params, self._map[1], elements))
+                                   + ("\n" + colored if colored else ""))
 
     def _emit(self, part) -> None:
         params = self.form.params()

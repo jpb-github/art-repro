@@ -1,10 +1,12 @@
 """The framed art seen from the front: a widget that paints the shapes of core.frame_rules.front_view (the same as the SVG), the
-numbers of the paving elements and, in grey, either the height map inside the contour or the height of every element (set_shade)."""
+numbers of the paving elements and one of: the height map inside the contour in grey, the height of every element in grey, or the
+colors of the elements, before they are placed the regions of the color map (set_shade, set_colors)."""
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from app.theme import ACCENT, INK, LINE, MUTED
+from core.colors import LIGHT_INK, ink
 from core.elements import text_size
 from core.frame_rules import Frame, front_view
 
@@ -47,13 +49,30 @@ def map_image(m) -> QImage:
     return QImage(data, m.cols, m.rows, m.cols, QImage.Format_Grayscale8).copy()
 
 
+def color_image(m, swatch: tuple) -> QImage:
+    """The regions of a color map in their colors, one pixel per point of its grid, grown around the contour like map_image."""
+    index = list(m.index)
+    for _ in range(2):
+        grown = list(index)
+        for i, v in enumerate(index):
+            if v < 0:
+                for j in (i - 1, i + 1, i - m.cols, i + m.cols):
+                    if 0 <= j < len(index) and index[j] >= 0:
+                        grown[i] = index[j]
+                        break
+        index = grown
+    pixels = [bytes((int(c[5:7], 16), int(c[3:5], 16), int(c[1:3], 16), 255)) for c in swatch]
+    data = b"".join(pixels[max(v, 0)] for v in index)
+    return QImage(data, m.cols, m.rows, 4 * m.cols, QImage.Format_RGB32).copy()
+
+
 class FrontView(QWidget):
     """Shows the front of the frame (set_frame) or a message (set_message) when there is nothing to draw."""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("frontView")
-        self.setMinimumSize(280, 130)
+        self.setMinimumSize(280, 80)                  # at the smallest window a long summary takes room from the picture
         self._frame: Frame | None = None
         self._beziers: tuple = ()
         self._cells: tuple = ()
@@ -62,6 +81,10 @@ class FrontView(QWidget):
         self._map = None
         self._image: QImage | None = None
         self._message = ""
+        self._fills: tuple = ()
+        self._color_map = None
+        self._color_key = None
+        self._color_image: QImage | None = None
 
     def set_frame(self, frame: Frame, beziers: tuple = (), cells: tuple = (), height_map=None, elements: tuple = ()) -> None:
         """The frame, the Bezier segments of the paving contour, the cells (each the tuple of its pieces), the height map and the
@@ -72,7 +95,24 @@ class FrontView(QWidget):
         self._elements = elements
         self.update()
 
+    def set_colors(self, fills: tuple = (), color_map=None, swatch: tuple = ()) -> None:
+        """fills: the color of every element of set_frame; color_map and swatch (its colors): what to show before there are any."""
+        self._fills, self._color_map = fills, color_map
+        key = (color_map, swatch)
+        if color_map is None:
+            self._color_key, self._color_image = None, None
+        elif self._color_key is None or self._color_key[0] is not color_map or self._color_key[1] != swatch:
+            self._color_key, self._color_image = key, color_image(color_map, swatch)
+        self.update()
+
+    def fills(self) -> tuple:
+        return self._fills
+
+    def color_map(self):
+        return self._color_map
+
     def set_message(self, text: str) -> None:
+        self.set_colors()
         self._frame, self._beziers, self._cells, self._message = None, (), (), text
         self._map, self._image, self._elements = None, None, ()
         self.update()
@@ -93,7 +133,7 @@ class FrontView(QWidget):
         return self._elements
 
     def set_shade(self, shade: str) -> None:
-        """"map": the height map inside the contour; "elements": every element in the grey of its height."""
+        """"map": the height map inside the contour; "elements": every element in the grey of its height; "colors"."""
         self._shade = shade
         self.update()
 
@@ -107,11 +147,12 @@ class FrontView(QWidget):
         return scale, (self.width() - scale * f.width) / 2, (self.height() - scale * f.height) / 2
 
     def _fill_elements(self, p: QPainter, scale: float, ox: float, oy: float) -> None:
-        """Every element in the grey of its height; its outline is drawn later, with the cells."""
+        """Every element in the grey of its height or in its color; its outline is drawn later, with the cells."""
         def at(point):
             return QPointF(ox + scale * point[0], oy + scale * point[1])
 
-        for e in self._elements:
+        colored = self._shade == "colors"
+        for i, e in enumerate(self._elements):
             path = QPainterPath(at(e.pieces[0][0]))
             for piece in e.pieces:
                 if len(piece) == 4:
@@ -119,36 +160,38 @@ class FrontView(QWidget):
                 else:
                     path.lineTo(at(piece[1]))
             grey = grey_of(self._map, e.height)
-            p.fillPath(path, QColor(grey, grey, grey))
+            p.fillPath(path, QColor(self._fills[i]) if colored else QColor(grey, grey, grey))
 
     def _paint_numbers(self, p: QPainter, scale: float, ox: float, oy: float) -> None:
         p.save()
         font = QFont(self.font())
-        for e in self._elements:
+        for i, e in enumerate(self._elements):
             pixels = number_pixels(e, scale)
             if not pixels:
                 continue
             font.setPixelSize(pixels)
             p.setFont(font)
-            height = e.height if self._shade == "elements" else self._map.height_at(*e.label)
-            dark = height is not None and grey_of(self._map, height) < DARK
+            if self._shade == "colors":
+                dark = bool(self._fills) and ink(self._fills[i]) == LIGHT_INK
+            else:
+                height = e.height if self._shade == "elements" else self._map.height_at(*e.label)
+                dark = height is not None and grey_of(self._map, height) < DARK
             p.setPen(QColor("#FFFFFF" if dark else INK))
             p.drawText(QRectF(ox + scale * e.label[0] - 40, oy + scale * e.label[1] - 40, 80, 80), Qt.AlignCenter, str(e.number))
         p.restore()
 
-    def _paint_map(self, p: QPainter, scale: float, ox: float, oy: float) -> None:
-        """The greys inside the contour."""
+    def _paint_map(self, p: QPainter, scale: float, ox: float, oy: float, m, image: QImage) -> None:
+        """The picture of a map inside the contour."""
         def at(x, y):
             return QPointF(ox + scale * x, oy + scale * y)
 
         path = QPainterPath(at(*self._beziers[0][0]))
         for bezier in self._beziers:
             path.cubicTo(*(at(*point) for point in bezier[1:]))
-        m = self._map
         p.save()
         p.setClipPath(path)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.drawImage(QRectF(at(m.x0, m.y0), at(m.x0 + m.cols * m.step, m.y0 + m.rows * m.step)), self._image)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, image is self._image)         # colors keep their hard edges
+        p.drawImage(QRectF(at(m.x0, m.y0), at(m.x0 + m.cols * m.step, m.y0 + m.rows * m.step)), image)
         p.restore()
 
     def paintEvent(self, _event) -> None:
@@ -184,8 +227,10 @@ class FrontView(QWidget):
                 p.drawPolyline(points)
             if s.kind == "backing" and self._image is not None:
                 if self._shade == "map":
-                    self._paint_map(p, scale, ox, oy)
-                else:
+                    self._paint_map(p, scale, ox, oy, self._map, self._image)
+                elif self._shade == "elements" or self._fills:
                     self._fill_elements(p, scale, ox, oy)
+                elif self._color_image is not None:
+                    self._paint_map(p, scale, ox, oy, self._color_map, self._color_image)
         if self._map is not None:
             self._paint_numbers(p, scale, ox, oy)

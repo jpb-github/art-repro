@@ -1,10 +1,13 @@
 """The command line the two scripts of the framed art share, and what they compute from it: the frame, the paving contour, its cells
 and the numbered elements with their heights."""
+import json
+
 from f01_rules import FrameError, plan_frame
 from f02_contour import ContourError, plan_contour
 from f03_paving import PavingError, plan_paving
 from f04_heights import HeightError, plan_height_map
 from f05_elements import give_heights, number_elements
+from f12_colors import list_text, painted
 
 LENGTHS = ("width", "height", "border", "depth", "backing", "groove", "rear_space")
 CONTOUR_INTS = ("segments", "coverage", "randomness", "seed")
@@ -15,10 +18,23 @@ TEXTS = ("cell_outline", "map_style", "map_order")
 ERRORS = (FrameError, ContourError, PavingError, HeightError)
 
 
+def colored(args, contour, elements) -> tuple:
+    """The filament of every element, () when they are not colored."""
+    return painted(json.loads(args.paint), contour.beziers, elements) if args.paint else ()
+
+
+def write_list(out, elements, filaments) -> str:
+    """The list of the filaments beside the file `out`; its name."""
+    beside = out.with_name(out.stem + " colors.csv")
+    beside.write_text(list_text(elements, filaments), encoding="utf-8-sig", newline="\n")
+    return beside.name
+
+
 def add_arguments(ap) -> None:
     for kind, names in ((float, LENGTHS + FLOATS), (int, CONTOUR_INTS + PAVING_INTS + MAP_INTS), (str, TEXTS)):
         for name in names:
             ap.add_argument("--" + name.replace("_", "-"), type=kind, required=True, dest=name)
+    ap.add_argument("--paint", default="", help="how the elements are colored, as JSON; not given: not colored")
     ap.add_argument("--out", required=True)
 
 

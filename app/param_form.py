@@ -85,9 +85,12 @@ class ParamForm(QWidget):
     validity_changed = Signal(bool)
     sections_toggled = Signal()                  # the user opened or closed a group
 
-    def __init__(self, part: Part, parent: QWidget | None = None):
+    def __init__(self, part: Part, parent: QWidget | None = None, fields: dict | None = None):
+        """fields: name -> a widget of the caller for a text parameter, with text(), setText() and the signal textChanged."""
         super().__init__(parent)
         self.part = part
+        self._own_fields = fields or {}
+        self._hidden = {p.name: str(p.default) for p in part.params if p.hidden}     # no field: only set_value changes them
         self._widgets: dict[str, QWidget] = {}
         self._error_labels: dict[str, QLabel] = {}
         self._errors: dict[str, str] = {}
@@ -100,13 +103,15 @@ class ParamForm(QWidget):
         self.summary_label.setWordWrap(True)
         self._lines: list[tuple[str, list[Param]]] = []
         for p in part.params:                                   # consecutive parameters with the same row share a line
+            if p.hidden:
+                continue
             if p.row and self._lines and self._lines[-1][0] == p.row:
                 self._lines[-1][1].append(p)
             else:
                 self._lines.append((p.row or p.label, [p]))
         self._places: dict[int, tuple[QFormLayout, int]] = {}    # line -> its form and row in it
         self._line_shown: dict[str, bool] = {}
-        self._sections: dict[str, tuple[QToolButton, QWidget, QLabel | None]] = {}
+        self._sections: dict[str, tuple[QToolButton, QWidget]] = {}
         self._section_of: dict[str, str] = {}                    # parameter -> title of its group
         if part.sections:
             groups = QVBoxLayout()
@@ -154,13 +159,7 @@ class ParamForm(QWidget):
         body = QWidget()
         inside = QVBoxLayout(body)
         inside.setContentsMargins(18, 2, 0, 8)
-        note = None
-        if lines:
-            inside.addLayout(self._form_of(lines))
-        else:
-            note = QLabel("No settings yet.")
-            note.setObjectName("fieldLabel")
-            inside.addWidget(note)
+        inside.addLayout(self._form_of(lines))
         body.setVisible(False)
         button.toggled.connect(lambda on: (body.setVisible(on), button.setArrowType(Qt.DownArrow if on else Qt.RightArrow)))
         button.clicked.connect(lambda _on: self.sections_toggled.emit())
@@ -170,7 +169,7 @@ class ParamForm(QWidget):
         box.setSpacing(2)
         box.addWidget(button, 0, Qt.AlignLeft)
         box.addWidget(body)
-        self._sections[title] = (button, body, note)
+        self._sections[title] = (button, body)
         return group
 
     def sections(self) -> list[str]:
@@ -179,10 +178,6 @@ class ParamForm(QWidget):
 
     def section_button(self, title: str) -> QToolButton:
         return self._sections[title][0]
-
-    def section_note(self, title: str) -> QLabel | None:
-        """What a group without settings shows."""
-        return self._sections[title][2]
 
     def is_open(self, title: str) -> bool:
         return self._sections[title][0].isChecked()
@@ -207,9 +202,8 @@ class ParamForm(QWidget):
         return self._line_shown.get(title, True)
 
     def _update_lines(self) -> None:
-        values = {p.name: self._widgets[p.name].isChecked() for p in self.part.params if p.kind == "bool" and not p.when}
-        values.update((p.name, self._widgets[p.name].currentText().lower()) for p in self.part.params
-                      if p.kind == "choice" and not p.when)
+        values = {p.name: self._widgets[p.name].isChecked() for p in self.part.params if p.kind == "bool"}
+        values.update((p.name, self._widgets[p.name].currentText().lower()) for p in self.part.params if p.kind == "choice")
         for i, (title, params) in enumerate(self._lines):
             shown = applies(params[0], values)
             self._line_shown[title] = shown
@@ -271,6 +265,10 @@ class ParamForm(QWidget):
             w.set_text(_default_text(p))
             w.edited.connect(self._revalidate)
             edit = w.number
+        elif p.name in self._own_fields:
+            w = self._own_fields[p.name]
+            w.textChanged.connect(self._revalidate)
+            edit = w
         elif p.kind == "choice":
             w = QComboBox()
             w.addItems([choice_label(c) for c in p.choices])         # shown with initial caps on every word; the value is read back case-insensitively
@@ -282,7 +280,8 @@ class ParamForm(QWidget):
             w = QLineEdit(_plain(_default_text(p)) if p.kind == "length" else _default_text(p))
             w.textChanged.connect(self._revalidate)
             edit = w
-        w.setObjectName("field_" + p.name)
+        if p.name not in self._own_fields:
+            w.setObjectName("field_" + p.name)
         w.setToolTip("%s (default: %s)" % (p.help or p.label, _default_text(p) or "generator default"))
         if p.help and p.label not in w.toolTip():
             w.setToolTip("%s: %s" % (p.label, w.toolTip()))
@@ -297,6 +296,9 @@ class ParamForm(QWidget):
     def raw(self) -> dict[str, object]:
         out: dict[str, object] = {}
         for p in self.part.params:
+            if p.hidden:
+                out[p.name] = self._hidden[p.name]
+                continue
             w = self._widgets[p.name]
             if isinstance(w, QCheckBox):
                 out[p.name] = w.isChecked()
@@ -328,6 +330,11 @@ class ParamForm(QWidget):
         return self._valid
 
     def set_value(self, name: str, value: object) -> None:
+        if name in self._hidden:
+            if self._hidden[name] != str(value):
+                self._hidden[name] = str(value)
+                self._revalidate()
+            return
         w = self._widgets[name]
         if isinstance(w, QCheckBox):
             w.setChecked(bool(value))
@@ -348,6 +355,8 @@ class ParamForm(QWidget):
     def restore(self, values: dict) -> None:
         """Put remembered values back: only the parameters of this part, nothing else (a stale or damaged setting is ignored)."""
         for p in self.part.params:
+            if p.hidden:
+                continue
             value = values.get(p.name)
             if isinstance(value, bool) if p.kind == "bool" else isinstance(value, (str, int, float)) and not isinstance(value, bool):
                 self.set_value(p.name, value)
@@ -372,6 +381,7 @@ class ParamForm(QWidget):
             lab.setText(self._errors.get(name, ""))
             lab.setVisible(name in self._errors)
             set_invalid(self._invalid_target[name], name in self._errors)
+
         self.summary_label.setText(self._summary)
         valid = not self._errors
         flipped = valid != self._valid

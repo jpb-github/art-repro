@@ -4,11 +4,13 @@ No generator is run here and nothing outside the standard library is imported: a
 an Invocation (script path relative to generators/, argument list, output names). Running is the runner's job (core/runner.py).
 New parts are added to PARTS below; the tab says where the GUI shows the part.
 """
+import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import curves, drawer_rules, drawer_view, elements, frame_contour, frame_paving, frame_rules, height_map, tops
+from core import colors, curves, drawer_rules, drawer_view, elements, frame_contour, frame_paving, frame_rules, height_map, tops
 from core.drawer_rules import DrawerError, Hardware, Piece
 from core.elements import Element
 from core.frame_contour import Contour, ContourError
@@ -246,6 +248,28 @@ TOP_KEYS = ("top_shape", "top_angle", "top_facets", "top_cut_depth", "top_bulge"
 CURVE_KEYS = ("curving", "curve_amount", "curve_randomness", "curve_seed")
 
 
+# the parameters of the colors; "swatch" is the name of the chosen swatch and "swatch_filaments" what the app found under it
+COLOR_KEYS = ("colors", "color_count", "color_vividness", "color_finish", "swatch", "swatch_filaments", "color_by", "color_order",
+              "color_style", "color_regions", "color_seed")
+
+
+def paint_of(p: Mapping) -> dict | None:
+    """What decides the color of every element (see colors.painted), or None when the elements are not colored."""
+    if p["colors"] != "on" or not p["swatch_filaments"]:
+        return None
+    return dict(filaments=p["swatch_filaments"], by=p["color_by"], order=p["color_order"], style=p["color_style"],
+                regions=p["color_regions"], seed=p["color_seed"],
+                curve=[p["curving"] == "on", p["curve_seed"], p["curve_amount"], p["curve_randomness"]])
+
+
+def _color_suffix(p: Mapping) -> str:
+    """What the file names of colored elements end in."""
+    filaments = colors.decode_filaments(p["swatch_filaments"])
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", p["swatch"])[:60].strip(" .") or "colors"
+    seed = "-%d" % p["color_seed"] if len(filaments) > 1 and p["color_by"] == "color map" else ""
+    return " in %s%s" % (" ".join(name.split()), seed)
+
+
 def elements_of(p: Mapping) -> tuple[Element, ...]:
     """The numbered paving elements with their heights, as the files have them; raises ParamError like frame_of.
     Places the cells: see paving_of."""
@@ -254,6 +278,10 @@ def elements_of(p: Mapping) -> tuple[Element, ...]:
 
 def _check_frame_art(p: Mapping) -> None:
     contour_of(p)
+    try:
+        colors.decode_filaments(p["swatch_filaments"])
+    except ValueError:
+        raise ParamError("swatch_filaments", "the swatch cannot be read, choose another")
     try:
         frame_paving.check_fit(p["fit"])
         height_map.check_values(**_map_values(p))
@@ -308,6 +336,33 @@ def _curve_params() -> tuple[Param, ...]:
                    "the number of the random draw of the curves: type an old one to get them back", "Bend variation", "Seed"))
 
 
+def _color_params() -> tuple[Param, ...]:
+    on = "colors=on"
+    several = on + "&color_count=2|3|4|5|6"
+    mapped = several + "&color_by=color map"
+
+    return (Param("colors", "Colors", "choice", "off", choices=("off", "on"), help="color the elements with filaments"),
+            Param("color_count", "Color count", "choice", "4", choices=("1", "2", "3", "4", "5", "6"), when=on,
+                  help="colors of the swatch"),
+            Param("color_vividness", "Vividness", "choice", "any", choices=colors.VIVIDNESS, when=on,
+                  help="the character of the colors"),
+            Param("color_finish", "Shininess", "choice", "matte", choices=colors.FINISHES, when=on,
+                  help="the finish of the filaments"),
+            Param("swatch", "Swatch", "text", "", when=on, help="the chosen swatch"),
+            Param("swatch_filaments", "Filaments", "text", "", when=on, hidden=True),
+            Param("color_by", "Color by", "choice", "color map", choices=colors.BASES, when=several,
+                  help="what decides the color of an element; curving: the amount it asks for"),
+            Param("color_order", "Color order", "choice", "light to dark", choices=colors.COLOR_ORDERS,
+                  when=several + "&color_by=height|curving", help="the color of the lowest or least curved element first"),
+            Param("color_style", "Color regions", "choice", "curved bands", choices=height_map.STYLES, when=mapped,
+                  help="how the color map divides the inside of the contour"),
+            Param("color_regions", "Region count", "int", 8, min=2, max=40, when=mapped, help="regions of the color map",
+                  row="Color map", short="Regions"),
+            Param("color_seed", "Color seed", "int", 0, min=0, max=SEEDS - 1, when=mapped,
+                  help="the number of the random draw of the color map: type an old one to get it back", row="Color map",
+                  short="Seed"))
+
+
 def _frame_params() -> tuple[Param, ...]:
     def length(name, label, default, lo, hi, help, row, short):
         return Param(name, label, "length", default, min=lo, max=hi, help=help, row=row, short=short)
@@ -358,20 +413,27 @@ def _frame_params() -> tuple[Param, ...]:
                   help="0: hard steps between regions; 100: transitions about as wide as a region", row="Blend", short="Smooth"),
             Param("map_seed", "Height seed", "int", 0, min=0, max=SEEDS - 1,
                   help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"),
-            *_top_params(), *_curve_params())
+            *_top_params(), *_curve_params(), *_color_params())
 
 
-# the groups of the form of the framed art; the last one has no settings yet
+# the groups of the form of the framed art
 FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
-                  ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS), ("Colors", ()))
+                  ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS), ("Colors", COLOR_KEYS))
 
 
 def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str], keys: tuple = ()) -> Part:
     def names(p):
-        return (name(p),)
+        if paint_of(p) is None:
+            return (name(p),)
+        stem, kind = name(p).rsplit(".", 1)
+        stem += _color_suffix(p)
+        return ("%s.%s" % (stem, kind), stem + " colors.csv")
 
     def args(p, o):
         opts = []
+        paint = paint_of(p)
+        if paint is not None:
+            opts.append("--paint=" + json.dumps(paint, separators=(",", ":")))
         for k in FRAME_LENGTHS:
             opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
         for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys:

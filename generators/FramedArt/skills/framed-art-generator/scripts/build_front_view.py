@@ -4,6 +4,10 @@ Usage: python build_front_view.py --width 300 --height 200 --border 18 --depth 5
        --segments 8 --coverage 50 --randomness 40 --seed 482913 --cells 25 --cell-segments 6 --cell-randomness 40
        --cell-outline smooth --fit -1 --rotation 15 --paving-seed 77120 --map-style "curved cuts" --map-order "neighbours close"
        --height-min 5 --height-max 25 --height-steps 3 --map-regions 8 --map-smoothness 30 --map-seed 9 --out "front.svg"
+       [--paint=<JSON: filaments, by, order, style, regions, seed, curve>]
+
+With --paint every element is filled with its filament (f12_colors.py, a copy of core/colors.py) and a list "<name> colors.csv"
+says which element is printed in which.
 
 All lengths and heights in mm, the coverage in % of the opening, the rotation in degrees. The rules are f01_rules.py, the paving contour
 f02_contour.py, its cells f03_paving.py, the height map f04_heights.py and the elements f05_elements.py (exact copies of
@@ -17,7 +21,8 @@ from pathlib import Path
 
 from f01_rules import svg_text
 from f05_elements import numbers_of
-from f06_request import ERRORS, add_arguments, plan
+from f06_request import ERRORS, add_arguments, colored, plan, write_list
+from f12_colors import ink
 
 
 def main(argv=None) -> int:
@@ -30,9 +35,13 @@ def main(argv=None) -> int:
         print("FAILED: %s" % e)
         return 1
     out = Path(args.out)
-    out.write_text(svg_text(frame, contour.beziers, tuple(c.pieces for c in paving.cells), numbers_of(elements)),
+    filaments = colored(args, contour, elements)
+    cells = tuple(c.pieces for c in (elements if filaments else paving.cells))       # colored: in the order of the numbers
+    out.write_text(svg_text(frame, contour.beziers, cells, numbers_of(elements), tuple((f.color, ink(f.color)) for f in filaments)),
                    encoding="utf-8", newline="\n")
     print("wrote %s: %d cells" % (out.name, len(paving.cells)))
+    if filaments:
+        print("wrote %s" % write_list(out, elements, filaments))
     print("OK")
     return 0
 

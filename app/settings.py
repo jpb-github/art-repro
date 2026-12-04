@@ -28,6 +28,11 @@ def _settings() -> QSettings:
     return QSettings(QSettings.IniFormat, QSettings.UserScope, ORGANISATION, APPLICATION)
 
 
+def data_dir() -> Path:
+    """The folder of the settings file, where the user may put files of their own (the filament library)."""
+    return Path(_settings().fileName()).parent
+
+
 def documents_dir() -> Path:
     """The user's Documents folder (it may be redirected, for example to OneDrive); the home folder if it does not exist."""
     documents = Path(QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or "")

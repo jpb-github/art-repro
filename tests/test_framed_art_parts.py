@@ -22,7 +22,8 @@ def run(script, args, cwd):
 
 @pytest.mark.parametrize("copy, source", [("f01_rules.py", "frame_rules.py"), ("f02_contour.py", "frame_contour.py"),
                                           ("f03_paving.py", "frame_paving.py"), ("f04_heights.py", "height_map.py"),
-                                          ("f05_elements.py", "elements.py")])
+                                          ("f05_elements.py", "elements.py"),
+                                          ("f12_colors.py", "colors.py")])
 def test_the_modules_of_the_generator_are_exact_copies_of_the_core(copy, source):
     assert (SCRIPTS / copy).read_bytes() == (ROOT / "core" / source).read_bytes()
 
@@ -38,7 +39,9 @@ def test_both_parts_share_the_parameters_and_their_defaults():
                  "top_facets": 5, "top_cut_depth": 6.0, "top_bulge": 4.0, "top_edge_radius": 1.0, "top_border": 1.2, "top_depth": 15.0,
                  "top_border_edge": "flat", "top_bevel": 1.0, "top_follow": 100, "top_dish_depth": 7.0, "top_rim": 1.2,
                  "top_cup_size": 10.0, "top_wall": 1.2, "top_cup_depth": 12.0, "top_seed": 0, "curving": "off", "curve_amount": 30,
-                 "curve_randomness": 50, "curve_seed": 0}
+                 "curve_randomness": 50, "curve_seed": 0, "colors": "off", "color_count": "4", "color_vividness": "any",
+                 "color_finish": "matte", "swatch": "", "swatch_filaments": "", "color_by": "color map",
+                 "color_order": "light to dark", "color_style": "curved bands", "color_regions": 8, "color_seed": 0}
     assert FRONT.output_names(p) == ("Framed Art front 300x200 seed 0-0-0.svg",)
     q = FRONT.normalise({"seed": "482913", "paving_seed": "77120", "map_seed": "9"})
     assert FRONT.output_names(q) == ("Framed Art front 300x200 seed 482913-77120-9.svg",)

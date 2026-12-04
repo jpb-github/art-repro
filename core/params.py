@@ -26,7 +26,7 @@ class ParamError(ValueError):
 class Param:
     name: str
     label: str
-    kind: Literal["length", "choice", "int", "float", "bool"]
+    kind: Literal["length", "choice", "int", "float", "bool", "text"]
     default: object
     min: float | None = None       # for kind "length": in mm
     max: float | None = None
@@ -36,7 +36,9 @@ class Param:
     row: str = ""                  # the title of the line of the form this parameter is on; consecutive parameters with the same row share it
     short: str = ""                # the label in front of the field on a shared line: a letter (W, H, D ...) or a short word
     when: str = ""                 # when this one applies: the name of a bool parameter that must be true ("!name": false), or
-                                   # "name=value|value" for a choice parameter; that parameter has no condition itself
+                                   # "name=value|value" for a choice parameter; several conditions are joined with "&", and a
+                                   # parameter with a condition itself may only be named after it was declared
+    hidden: bool = False           # no field of its own: the app sets it
 
 
 def fmt_mm(mm: float) -> str:
@@ -104,6 +106,10 @@ def _coerce(p: Param, value: object):
             raise ParamError(p.name, "must be a finite number")
         _limits(p, v)
         return v
+    if p.kind == "text":
+        if not isinstance(value, str):
+            raise ParamError(p.name, "must be a text")
+        return value.strip()
     if p.kind == "bool":
         if isinstance(value, bool):
             return value
@@ -118,13 +124,16 @@ def _coerce(p: Param, value: object):
 
 def applies(p: Param, values: Mapping[str, object]) -> bool:
     """Whether the parameter applies, given the coerced values of the parameters without a condition."""
-    if not p.when:
-        return True
-    if "=" in p.when:
-        name, wanted = p.when.split("=", 1)
-        return values[name] in wanted.split("|")
-    name = p.when.lstrip("!")
-    return bool(values[name]) != p.when.startswith("!")
+    for condition in p.when.split("&") if p.when else ():
+        if "=" in condition:
+            name, wanted = condition.split("=", 1)
+            if str(values.get(name)) not in wanted.split("|"):
+                return False
+        else:
+            name = condition.lstrip("!")
+            if bool(values.get(name)) == condition.startswith("!"):
+                return False
+    return True
 
 
 def normalise_values(params: Sequence[Param], raw: Mapping[str, object]) -> dict[str, object]:
