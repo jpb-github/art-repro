@@ -208,6 +208,8 @@ class ParamForm(QWidget):
 
     def _update_lines(self) -> None:
         values = {p.name: self._widgets[p.name].isChecked() for p in self.part.params if p.kind == "bool" and not p.when}
+        values.update((p.name, self._widgets[p.name].currentText().lower()) for p in self.part.params
+                      if p.kind == "choice" and not p.when)
         for i, (title, params) in enumerate(self._lines):
             shown = applies(params[0], values)
             self._line_shown[title] = shown

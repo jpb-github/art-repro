@@ -3,8 +3,9 @@ the catalogue, in collapsible groups whose open state is remembered) on the left
 behind it, the seed of the contour, the area it covers, the number of cells and the heights. "2D view" saves that view as an SVG with
 the elements numbered, "3D model" saves a STEP file of the frame with every element extruded to its height.
 
-The contour, the cells and the height map are random, each with its own seed: the tab draws them at each launch and one of them on
-"New shape", "New paving" or "New heights"; a typed seed brings its draw back. The seeds are not remembered between launches. The
+The contour, the cells, the height map and the element tops are random, each with its own seed: the tab draws them at each launch
+and one of them on "New shape", "New paving", "New heights" or "New tops" (for the top shapes that draw something); a typed seed
+brings its draw back. The seeds are not remembered between launches. The
 cells are placed only when "New paving" is pressed, with a new seed unless one was typed; a change that affects them hides them
 until the next press, or until the values are back. Loose or many cells take a while: they are computed beside the window
 (app.paving_job). The height map inside the contour and the heights it gives the elements always follow the form; "Height map |
@@ -23,11 +24,12 @@ from app.param_form import ParamForm, _scrolling
 from app.paving_job import PavingJob
 from core.catalogue import CELL_KEYS, MAP_KEYS, SEEDS, contour_of, frame_of, get_part, height_map_of, paving_of
 from core.elements import give_heights, number_elements
+from core.tops import RANDOM_SHAPES
 
 HINT = ("A wooden frame with room behind its backing for the electronics; the red contour bounds the paving. All dimensions "
         "in mm. 2D view saves an SVG at true size, 3D model a STEP file.")
 NO_VIEW = "Nothing to draw: the form has an error."
-SEED_FIELDS = ("seed", "paving_seed", "map_seed")
+SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed")
 MAP_SHAPE = ("width", "height", "border", "segments", "coverage", "randomness", "seed")      # the contour the map fills
 SLOW_CELLS = {True: 0, False: 100}           # loose (True) or fitted cells: above this number they are computed beside the window
 OUT_OF_DATE = "out of date, press New paving"
@@ -93,6 +95,8 @@ class FramedArtTab(QWidget):
         self.paving_button.setToolTip("Place the cells, with a new random seed unless you have typed one; the contour stays")
         self.heights_button = QPushButton("New heights")
         self.heights_button.setToolTip("Draw a new random seed for the height map")
+        self.tops_button = QPushButton("New tops")
+        self.tops_button.setToolTip("Draw a new random seed for the top shapes (3D model only)")
         self.front_button = QPushButton("2D view")
         self.front_button.setToolTip("Save the front view as an SVG file")
         self.model_button = QPushButton("3D model")
@@ -136,6 +140,7 @@ class FramedArtTab(QWidget):
         draws.addWidget(self.shape_button)
         draws.addWidget(self.paving_button)
         draws.addWidget(self.heights_button)
+        draws.addWidget(self.tops_button)
         right.addLayout(draws)
         body = QHBoxLayout()
         body.setSpacing(20)
@@ -158,6 +163,7 @@ class FramedArtTab(QWidget):
         layout.setContentsMargins(16, 16, 16, 12)
         layout.addWidget(card, 1)
         self.form.validity_changed.connect(self._update_buttons)
+        self.form.changed.connect(self._update_buttons)
         self.form.changed.connect(self._update_view)
         self.form.changed.connect(self._remember)
         self.form.sections_toggled.connect(lambda: settings.remember_open("framed_art", self.form.open_sections()))
@@ -167,6 +173,7 @@ class FramedArtTab(QWidget):
         self.shape_button.clicked.connect(lambda: self.new_seed("seed"))
         self.paving_button.clicked.connect(self.place_paving)
         self.heights_button.clicked.connect(lambda: self.new_seed("map_seed"))
+        self.tops_button.clicked.connect(lambda: self.new_seed("top_seed"))
         self.elements_toggle.toggled.connect(lambda on: self.view.set_shade("elements" if on else "map"))
         self.paving_job.finished.connect(self._paving_done)
         self._update_buttons()
@@ -212,6 +219,8 @@ class FramedArtTab(QWidget):
         self.paving_button.setEnabled(self.form.is_valid())
         self.front_button.setEnabled(ready)
         self.model_button.setEnabled(ready)
+        shape = str(self.form.raw()["top_shape"]).lower()
+        self.tops_button.setEnabled(self.form.is_valid() and shape in RANDOM_SHAPES)
 
     def _update_view(self) -> None:
         if self._holding:

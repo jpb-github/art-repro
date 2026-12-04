@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import drawer_rules, drawer_view, elements, frame_contour, frame_paving, frame_rules, height_map
+from core import drawer_rules, drawer_view, elements, frame_contour, frame_paving, frame_rules, height_map, tops
 from core.drawer_rules import DrawerError, Hardware, Piece
 from core.elements import Element
 from core.frame_contour import Contour, ContourError
@@ -236,6 +236,11 @@ def height_map_of(p: Mapping) -> HeightMap:
         raise ParamError(e.param, e.message)
 
 
+# the parameters of the top shapes of the elements; the same names on the command line of the 3D model (_ become -)
+TOP_KEYS = ("top_shape", "top_angle", "top_facets", "top_cut_depth", "top_bulge", "top_edge_radius", "top_border", "top_depth",
+            "top_border_edge", "top_bevel", "top_follow", "top_seed")
+
+
 def elements_of(p: Mapping) -> tuple[Element, ...]:
     """The numbered paving elements with their heights, as the files have them; raises ParamError like frame_of.
     Places the cells: see paving_of."""
@@ -249,6 +254,32 @@ def _check_frame_art(p: Mapping) -> None:
         height_map.check_values(**_map_values(p))
     except (PavingError, HeightError) as e:
         raise ParamError(e.param, e.message)
+
+
+def _top_params() -> tuple[Param, ...]:
+    """The settings of the top shapes; each applies to its shape only."""
+    def number(name, label, kind, default, lo, hi, help, row, short, shape):
+        return Param(name, label, kind, default, min=lo, max=hi, help=help, row=row, short=short, when="top_shape=" + shape)
+    return (Param("top_shape", "Top shape", "choice", "flat", choices=tops.SHAPES, help="how the top of every element is finished"),
+            number("top_angle", "Cut angle", "float", 25, 1, 60, "the largest angle of the oblique cut, degrees", "Oblique", "Angle",
+                   "oblique"),
+            number("top_facets", "Facets", "int", 5, 2, 12, "cuts through the top of an element", "Facets", "Count", "faceted"),
+            number("top_cut_depth", "Cut depth", "float", 6, 0.5, 50, "how deep a facet may go, mm", "Facets", "Depth mm", "faceted"),
+            number("top_bulge", "Bulge", "float", 4, 0.5, 30, "how far the curve falls from the top to the edge, mm", "Dome",
+                   "Bulge mm", "rounded"),
+            number("top_edge_radius", "Edge radius", "float", 1, 0, 5, "radius of the smoothed edge, mm; 0: sharp", "Dome", "Edge mm",
+                   "rounded"),
+            number("top_border", "Funnel border", "float", 1.2, 0.4, 10, "thickness left around the funnel, mm", "Funnel",
+                   "Border mm", "funnel"),
+            number("top_depth", "Funnel depth", "float", 15, 1, 100, "how deep the funnel goes, mm", "Funnel", "Depth mm", "funnel"),
+            Param("top_border_edge", "Border edge", "choice", "flat", choices=tops.BORDER_EDGES, when="top_shape=funnel",
+                  help="the edge of the border around the funnel"),
+            number("top_bevel", "Bevel", "float", 1, 0.2, 5, "size of the bevel of the rim, mm", "Bevel", "Size mm", "beveled"),
+            number("top_follow", "Follow", "int", 100, 1, 100, "100: the top is the surface of the height map; less: nearer flat",
+                   "Follow", "Percent", "follow map"),
+            number("top_seed", "Tops seed", "int", 0, 0, SEEDS - 1,
+                   "the number of the random draw of the tops: type an old one to get them back", "Variation", "Seed",
+                   "|".join(tops.RANDOM_SHAPES)))
 
 
 def _frame_params() -> tuple[Param, ...]:
@@ -300,15 +331,16 @@ def _frame_params() -> tuple[Param, ...]:
             Param("map_smoothness", "Smoothness", "int", 30, min=0, max=100,
                   help="0: hard steps between regions; 100: transitions about as wide as a region", row="Blend", short="Smooth"),
             Param("map_seed", "Height seed", "int", 0, min=0, max=SEEDS - 1,
-                  help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"))
+                  help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"),
+            *_top_params())
 
 
-# the groups of the form of the framed art; the last three have no settings yet
+# the groups of the form of the framed art; the last two have no settings yet
 FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
-                  ("Element top shapes", ()), ("Vertical curves", ()), ("Colors", ()))
+                  ("Element top shapes", TOP_KEYS), ("Vertical curves", ()), ("Colors", ()))
 
 
-def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str]) -> Part:
+def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str], keys: tuple = ()) -> Part:
     def names(p):
         return (name(p),)
 
@@ -316,7 +348,7 @@ def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str
         opts = []
         for k in FRAME_LENGTHS:
             opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
-        for k in CONTOUR_INTS + PAVING + MAP_KEYS:
+        for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys:
             opts += ["--" + k.replace("_", "-"), "%g" % p[k] if isinstance(p[k], float) else str(p[k])]
         return (*opts, "--out", _out(o, names(p)[0]))
 
@@ -339,7 +371,8 @@ PARTS: dict[str, Part] = {p.key: p for p in (
     _framed_art("framed_art_front", "Framed Art front view", "build_front_view.py",
                 lambda p: "Framed Art front %s seed %s.svg" % (_size(p, "width", "height"), _draws(p))),
     _framed_art("framed_art_model", "Framed Art 3D model", "build_model.py",
-                lambda p: "Framed Art %s seed %s.step" % (_size(p, "width", "height", "depth"), _draws(p))))}
+                lambda p: "Framed Art %s seed %s-%d.step" % (_size(p, "width", "height", "depth"), _draws(p), p["top_seed"]),
+                keys=TOP_KEYS))}
 
 
 def get_part(key: str) -> Part:

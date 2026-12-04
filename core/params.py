@@ -35,7 +35,8 @@ class Param:
     choices: tuple = ()            # for kind "choice": the allowed values (lower case)
     row: str = ""                  # the title of the line of the form this parameter is on; consecutive parameters with the same row share it
     short: str = ""                # the label in front of the field on a shared line: a letter (W, H, D ...) or a short word
-    when: str = ""                 # the name of a bool parameter (without a condition) that must be true ("!name": false) for this one to apply
+    when: str = ""                 # when this one applies: the name of a bool parameter that must be true ("!name": false), or
+                                   # "name=value|value" for a choice parameter; that parameter has no condition itself
 
 
 def fmt_mm(mm: float) -> str:
@@ -119,6 +120,9 @@ def applies(p: Param, values: Mapping[str, object]) -> bool:
     """Whether the parameter applies, given the coerced values of the parameters without a condition."""
     if not p.when:
         return True
+    if "=" in p.when:
+        name, wanted = p.when.split("=", 1)
+        return values[name] in wanted.split("|")
     name = p.when.lstrip("!")
     return bool(values[name]) != p.when.startswith("!")
 

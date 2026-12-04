@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from core.catalogue import contour_of, elements_of, frame_of, get_part
+from core.catalogue import elements_of, frame_of, get_part
 from core.frame_paving import flatten
 
 cq = pytest.importorskip("cadquery")
@@ -84,25 +84,14 @@ def test_a_failed_request_is_reported_and_writes_nothing(tmp_path):
     assert not list(tmp_path.glob("*.step"))
 
 
-@pytest.mark.parametrize("raw", [{"seed": "7"}, {"seed": "3", "segments": "5", "randomness": "100", "coverage": "75"},
-                                 {"seed": "11", "segments": "24", "randomness": "100"},
-                                 {"seed": "5", "width": "3000", "height": "50", "coverage": "75"}])
-def test_the_paving_contour_is_a_face_on_the_front_of_the_backing(tmp_path, raw):
-    params = PART.normalise(raw)
-    c = contour_of(params)
+@pytest.mark.parametrize("raw", [{"seed": "7"}, {"seed": "3", "segments": "5", "randomness": "100", "coverage": "75"}])
+def test_the_model_holds_the_frame_and_the_elements_only(tmp_path, raw):
     path = build(tmp_path, raw)
-    assert "'Paving contour'" in path.read_text(encoding="utf-8", errors="replace")
-    assert all(s.isValid() for shape in solids_of(path) for s in shape.Solids())
-    height = float(params["height"].removesuffix("mm"))
-    found = [f for f in parts(path)["Paving contour"].Faces() if abs(exact_area(f) - c.area) < 1e-6 * c.area]
-    assert len(found) == 1 and found[0].isValid() and len(found[0].Edges()) == 1
-    b = found[0].BoundingBox()
-    assert (b.ymin, b.ymax) == (pytest.approx(29, abs=1e-4), pytest.approx(29, abs=1e-4))
-    # the face is the same curve as the front view: its points on the Bezier ends lie on the edge
-    edge = found[0].Edges()[0]
-    for bezier in c.beziers:
-        x, y = bezier[0]
-        assert edge.distance(cq.Vertex.makeVertex(x, 29, height - y)) < 1e-3
+    assert "contour" not in path.read_text(encoding="utf-8", errors="replace").lower()
+    found = parts(path)
+    elements = ["Element %02d" % e.number for e in elements_of(PART.normalise(raw))]
+    assert sorted(found) == sorted([*NAMES, *elements])
+    assert all(s.isValid() for n in NAMES for s in found[n].Solids())
 
 
 def footprint(pieces):
@@ -122,7 +111,7 @@ def test_every_element_is_a_solid_of_its_height_on_the_backing(tmp_path, raw):
     f, elements = frame_of(params), elements_of(params)
     found = parts(build(tmp_path, raw))
     names = ["Element %02d" % e.number for e in elements]
-    assert elements and sorted(found) == sorted([*NAMES, "Paving contour", *names])
+    assert elements and sorted(found) == sorted([*NAMES, *names])
     for name, e in zip(names, elements):
         shape = found[name]
         area, (x0, x1, y0, y1) = footprint(e.pieces)
@@ -163,5 +152,5 @@ def test_a_paving_without_cells_still_gives_a_model(tmp_path, monkeypatch):
     import build_model
 
     p = PART.normalise({})
-    build_model.write_step(frame_of(p), contour_of(p), (), tmp_path / "empty.step")
-    assert sorted(parts(tmp_path / "empty.step")) == sorted([*NAMES, "Paving contour"])
+    build_model.write_step(frame_of(p), (), None, tmp_path / "empty.step")
+    assert sorted(parts(tmp_path / "empty.step")) == sorted(NAMES)

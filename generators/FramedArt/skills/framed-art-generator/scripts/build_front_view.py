@@ -25,7 +25,7 @@ def main(argv=None) -> int:
     add_arguments(ap)
     args = ap.parse_args(argv)
     try:
-        frame, contour, paving, elements = plan(args)
+        frame, contour, paving, elements, _ = plan(args)
     except ERRORS as e:
         print("FAILED: %s" % e)
         return 1

@@ -23,7 +23,7 @@ def add_arguments(ap) -> None:
 
 
 def plan(args) -> tuple:
-    """(frame, contour, paving, elements); raises one of ERRORS."""
+    """(frame, contour, paving, elements, height map); raises one of ERRORS."""
     frame = plan_frame(**{k: getattr(args, k) for k in LENGTHS})
     contour = plan_contour(width=frame.width, height=frame.height, opening_w=frame.opening_w, opening_h=frame.opening_h,
                            **{k: getattr(args, k) for k in CONTOUR_INTS})
@@ -34,4 +34,4 @@ def plan(args) -> tuple:
                          opening=(frame.border, frame.border, frame.width - frame.border, frame.height - frame.border),
                          cells=args.cells, segments=args.cell_segments, randomness=args.cell_randomness,
                          outline=args.cell_outline, fit=args.fit, rotation=args.rotation, seed=args.paving_seed)
-    return frame, contour, paving, give_heights(number_elements(paving.cells), height_map)
+    return frame, contour, paving, give_heights(number_elements(paving.cells), height_map), height_map

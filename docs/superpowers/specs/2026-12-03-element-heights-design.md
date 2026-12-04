@@ -43,7 +43,8 @@ The SVG gets the numbers. Still no greys.
 - The model now holds the elements: for each one a solid, extruded from the front face of the backing towards the front by its
   height, bounded by the same curves or segments as in 2D, named after its number ("Element 07").
 - Solid, not hollow. A STEP file as before, not STL: exact curves and names (my call).
-- The "Paving contour" face stays (my call).
+- The "Paving contour" face stays (my call). Changed after the build, at the user's request: the model holds the frame and the
+  elements only, no contour.
 - Both files are built from the values in the form, whether or not the paving is on screen; loose cells take several seconds.
 - Both file names add the height map seed: `... seed C-P-H` (my call). Not cached, as before.
 - An element of height 0 (min height 0) is left as a flat face, not a solid (my call).

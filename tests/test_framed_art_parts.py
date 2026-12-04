@@ -34,13 +34,15 @@ def test_both_parts_share_the_parameters_and_their_defaults():
                  "rear_space": "15mm", "segments": 8, "coverage": 50, "randomness": 40, "seed": 0, "cells": 25, "cell_segments": 6,
                  "cell_randomness": 40, "cell_outline": "smooth", "fit": -1.0, "rotation": 15, "paving_seed": 0,
                  "map_style": "curved cuts", "map_order": "neighbours close", "height_min": 5.0, "height_max": 25.0,
-                 "height_steps": 3, "map_regions": 8, "map_smoothness": 30, "map_seed": 0}
+                 "height_steps": 3, "map_regions": 8, "map_smoothness": 30, "map_seed": 0, "top_shape": "flat", "top_angle": 25.0,
+                 "top_facets": 5, "top_cut_depth": 6.0, "top_bulge": 4.0, "top_edge_radius": 1.0, "top_border": 1.2, "top_depth": 15.0,
+                 "top_border_edge": "flat", "top_bevel": 1.0, "top_follow": 100, "top_seed": 0}
     assert FRONT.output_names(p) == ("Framed Art front 300x200 seed 0-0-0.svg",)
     q = FRONT.normalise({"seed": "482913", "paving_seed": "77120", "map_seed": "9"})
     assert FRONT.output_names(q) == ("Framed Art front 300x200 seed 482913-77120-9.svg",)
-    assert MODEL.output_names(q) == ("Framed Art 300x200x50 seed 482913-77120-9.step",)
+    assert MODEL.output_names(q) == ("Framed Art 300x200x50 seed 482913-77120-9-0.step",)
     a, b = FRONT.invocation(q, Path("out")).args, MODEL.invocation(q, Path("out")).args
-    assert a[:-1] == b[:-1] and all(o in a for o in ("--cells", "--paving-seed", "--map-style", "--height-max", "--map-seed"))
+    assert b[:len(a) - 2] == a[:-2] and all(o in a for o in ("--cells", "--paving-seed", "--map-style", "--height-max", "--map-seed"))
     assert paving_of(p).asked == 25 and paving_of(p).cells
     assert len(contour_of(p).points) == 8
     assert (frame_of(p).backing_w, frame_of(p).backing_h) == (275, 175)

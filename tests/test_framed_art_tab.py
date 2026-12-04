@@ -105,7 +105,7 @@ def seed_of(tab):
 
 
 def test_a_new_seed_at_each_launch_and_on_new_shape_and_it_is_on_screen(qapp, monkeypatch):
-    draws = iter([111, 9, 8, 222, 9, 8, 222, 333])     # contour, paving and heights at each launch, then the clicks
+    draws = iter([111, 9, 8, 7, 222, 9, 8, 7, 222, 333])  # contour, paving, heights and tops at each launch, then the clicks
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     assert seed_of(tab) == 111 and tab.form.widget("seed").text() == "111"
@@ -231,7 +231,7 @@ def test_the_placed_paving_is_shown_and_counted(qapp):
 
 
 def test_new_paving_draws_a_seed_unless_one_was_typed_since_the_last_press(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 41, 77, 88])                # launch: contour, paving, heights; then the presses (a repeat again)
+    draws = iter([1, 41, 7, 6, 41, 77, 88])             # launch: contour, paving, heights, tops; then the presses (a repeat)
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     contour = tab.view.beziers()
@@ -286,7 +286,7 @@ def test_an_invalid_form_disables_new_paving_and_keeps_the_cells_for_later(qapp)
 
 
 def test_the_paving_seed_is_drawn_at_launch_not_remembered_and_kept_by_reset(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 2, 42, 7])
+    draws = iter([1, 41, 7, 6, 2, 42, 7, 6])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     tab.form.widget("cells").setText("30")
@@ -458,7 +458,7 @@ def test_the_map_is_computed_only_when_it_changes(qapp, monkeypatch):
 
 
 def test_new_heights_redraws_the_map_only_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 7, 99, 2, 42, 8])
+    draws = iter([1, 41, 7, 6, 7, 99, 2, 42, 8, 6])
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     contour, before = tab.view.beziers(), tab.view.height_map()
@@ -613,3 +613,61 @@ def test_the_numbers_are_written_in_the_elements_on_screen(qapp, shade):
         around = [image.pixelColor(x + i, y + j).red() for i in range(-5, 6) for j in range(-5, 6)]
         assert max(around) - min(around) > 60, e.number                     # ink on a light grey, white on a dark one
 
+
+
+# ---- the top shapes ----
+
+def test_new_tops_is_for_the_random_shapes_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
+    draws = iter([1, 41, 7, 6, 6, 55, 2, 42, 8, 9])
+    monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
+    tab = FramedArtTab()
+    asked = []
+    tab.generate_requested.connect(lambda part, params: asked.append(params))
+    assert not tab.tops_button.isEnabled()                       # flat: nothing is drawn
+    tab.form.set_value("top_shape", "Follow map")
+    assert not tab.tops_button.isEnabled()
+    tab.form.set_value("top_shape", "Faceted")
+    place(tab, cells="8")
+    cells, contour = tab.view.cells(), tab.view.beziers()
+    assert tab.tops_button.isEnabled() and tab.form.params()["top_seed"] == 6
+    tab.tops_button.click()                                      # a draw of the same number is drawn again
+    assert tab.form.params()["top_seed"] == 55
+    assert tab.view.cells() == cells and tab.view.beziers() == contour
+    tab.model_button.click()
+    assert asked[-1]["top_seed"] == 55 and "top_seed" not in settings.load_form("framed_art")
+    tab.reset_button.click()
+    tab.form.set_value("top_shape", "Faceted")
+    assert tab.form.params()["top_seed"] == 55
+    again = FramedArtTab()
+    assert again.form.params()["top_seed"] == 9
+
+
+def test_a_bad_tops_seed_blocks_only_a_shape_that_uses_it(qapp):
+    tab = FramedArtTab()
+    tab.form.set_value("top_shape", "Oblique")
+    tab.form.set_value("top_seed", "abc")
+    assert not tab.model_button.isEnabled() and tab.tops_button.isEnabled() is False
+    tab.form.set_value("top_shape", "Flat")
+    assert tab.model_button.isEnabled()
+
+
+def test_after_saving_the_window_says_how_many_elements_were_reduced(tmp_path, qapp):
+    window = MainWindow(JobService(Cache(tmp_path / "cache")))
+    try:
+        window.last_save_dir = tmp_path
+        window._choose = lambda parent, start, is_folder: start
+        tab = window.framed_art_tab
+        for name, text in (("top_shape", "Beveled"), ("top_bevel", "5"), ("cells", "8"), ("height_min", "2"), ("height_max", "6")):
+            tab.form.set_value(name, text)
+        tab.paving_button.click()
+        tab.model_button.click()
+        for _ in range(30000):
+            qapp.processEvents()
+            if window.last_result is not None and not window._busy:
+                break
+            time.sleep(0.01)
+        assert list(tmp_path.glob("*.step"))
+        said = window.statusBar().currentMessage()
+        assert said.startswith("Saved ") and "Tops: " in said and "reduced" in said, said
+    finally:
+        window.close()
