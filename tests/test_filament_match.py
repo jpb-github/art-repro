@@ -179,17 +179,17 @@ def test_the_extract_holds_the_summary_and_the_matches(tmp_path):
     fm.write_extract(path, sample_result())
     summary, files = read_sheet(path, 1)
     assert [summary[r][0] for r in ("A1", "B1", "C1", "D1")] == [
-        "Manufacturer", "Colors covered (of 2)", "Normal vivid red\n#C83030", "Normal vivid blue\n#2050C0"]
+        "Manufacturer", "Colors covered (of 2)", "A: Normal vivid red\n#C83030", "B: Normal vivid blue\n#2050C0"]
     assert [summary[r][0] for r in ("A2", "B2", "C2", "D2")] == ["A & <B>", "1", "PLA™, Red <x> (very close)", "none close"]
     assert [summary[r][0] for r in ("A3", "B3", "C3")] == ["Silk only", "0", "no normal filament"]
     assert fill_of(files, summary["C1"][1]) == "#C83030" and fill_of(files, summary["C2"][1]) == "#C73131"
     assert fill_of(files, summary["D2"][1]) == ""
     matches, _ = read_sheet(path, 2)
     assert [matches[c + "2"][0] for c in "ABCDEFHI"] == [
-        "Normal vivid red #C83030", "A & <B>", "PLA™", "Red <x>", "#C73131", "very close",
+        "A: Normal vivid red #C83030", "A & <B>", "PLA™", "Red <x>", "#C73131", "very close",
         "https://a.example/p?a=1&b=x%7Cy%20z", "Made up"]
     assert fill_of(files, matches["E2"][1]) == "#C73131"
-    assert [matches[c + "3"][0] for c in "AB"] == ["Normal vivid blue #2050C0", "no manufacturer has a close filament"]
+    assert [matches[c + "3"][0] for c in "AB"] == ["B: Normal vivid blue #2050C0", "no manufacturer has a close filament"]
     assert 'Target="https://a.example/p?a=1&amp;b=x%7Cy%20z" TargetMode="External"' in files["xl/worksheets/_rels/sheet2.xml.rels"]
     assert list(tmp_path.glob("*.tmp")) == []
 

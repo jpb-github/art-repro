@@ -42,10 +42,11 @@ def test_every_request_runs_the_generator_and_nothing_enters_the_cache(tmp_path)
 
 
 def test_closing_the_window_removes_the_last_result(tmp_path, qapp):
-    window = MainWindow(JobService(Cache(tmp_path / "cache")), choose_destination=lambda *a: tmp_path / "front.svg")
-    window.start_job(FRONT, FRONT.normalise({}))
+    window = MainWindow(JobService(Cache(tmp_path / "cache")), ask_outputs=lambda parent, p: ("svg",),
+                        choose_folder=lambda parent, start: tmp_path)
+    assert window.generate(FRONT.normalise({}))
     assert window.controller.wait(60)
-    folder = window.last_result.entry.outputs[0].parent
-    assert folder.is_dir() and (tmp_path / "front.svg").is_file()
+    folder = window.last_batch.results[0].entry.outputs[0].parent
+    assert folder.is_dir() and list(tmp_path.glob("*.svg"))
     window.close()
     assert not folder.exists()

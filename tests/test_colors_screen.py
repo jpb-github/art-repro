@@ -48,13 +48,11 @@ def pick(tab, name):
 def test_the_settings_show_when_they_apply(qapp):
     tab = FramedArtTab()
     shown = lambda: [t for t in LINES if tab.form.line_visible(t)]
-    assert shown() == [] and tab.colors_toggle.isHidden() and not tab.colors_button.isEnabled()
+    assert shown() == [] and tab.colors_toggle.isHidden()
     tab.form.set_value("colors", "On")
     assert shown() == ["Color count", "Vividness", "Shininess", "Swatch", "Color by", "Color regions", "Color map"]
-    assert tab.colors_button.isEnabled()
     tab.form.set_value("color_by", "Height")
     assert shown() == ["Color count", "Vividness", "Shininess", "Swatch", "Color by", "Color order"]
-    assert not tab.colors_button.isEnabled()
     tab.form.set_value("color_count", "1")
     assert shown() == ["Color count", "Vividness", "Shininess", "Swatch"] and tab.form.is_valid()
 
@@ -131,10 +129,10 @@ def test_by_curving_without_curving_says_one_color(qapp):
     assert "curving is off" in tab.summary_label.text() and len(set(tab.view.fills())) == 1
 
 
-def test_new_colors_draws_another_map_and_reset_keeps_it(qapp):
+def test_randomizing_the_color_seed_draws_another_map_and_reset_keeps_it(qapp):
     tab = on()
     before = tab.form.raw()["color_seed"]
-    tab.colors_button.click()
+    tab.randomize_buttons["color_seed"].click()
     seed = tab.form.raw()["color_seed"]
     assert seed != before
     tab.reset_button.click()
@@ -166,9 +164,7 @@ def test_nothing_overlaps_at_any_window_size(qapp, tmp_path, width, height):
         listed, note = tab.swatch_list.list.geometry(), tab.swatch_list.note.geometry()
         assert listed.bottom() < note.top() and note.bottom() < tab.swatch_list.height()
         assert note.height() >= tab.swatch_list.note.heightForWidth(note.width())
-        rows = tab.backing_list
-        assert rows.count() == 6 and rows.viewport().height() >= sum(rows.sizeHintForRow(i) for i in range(6))
-        assert rows.horizontalScrollBar().maximum() == 0 and rows.verticalScrollBar().maximum() == 0
+        assert tab.backing_box.combo.count() == 6
     finally:
         window.close()
 
@@ -184,7 +180,7 @@ def test_the_users_filaments_are_listed_and_a_choice_without_any_says_so(qapp):
         assert "only 2 colors" in tab.summary_label.text()
         tab.form.set_value("color_finish", "Silk")
         assert rows(tab) == [] and tab.form.params()["swatch_filaments"] == ""
-        assert "no filament" in tab.summary_label.text() and tab.front_button.isEnabled() and tab.view.color_map() is None
+        assert "no filament" in tab.summary_label.text() and tab.generate_button.isEnabled() and tab.view.color_map() is None
     finally:
         mine.unlink()
     assert "Standard colors" in on().swatch_list.note.text()

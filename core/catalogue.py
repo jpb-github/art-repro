@@ -148,8 +148,8 @@ SHAPING_KEYS = ("shaping", "waist_level", "waist_amount", "shape_top", "shape_ra
 
 
 # the parameters of the colors; "swatch" is the name of the chosen swatch and "swatch_filaments" what the app found under it
-COLOR_KEYS = ("frame_color", "colors", "color_count", "color_vividness", "color_finish", "swatch", "swatch_filaments",
-              "backing_color", "color_by", "color_order", "color_style", "color_regions", "color_seed")
+COLOR_KEYS = ("frame_color", "backing_color", "colors", "color_count", "color_vividness", "color_finish", "swatch", "swatch_filaments",
+              "color_by", "color_order", "color_style", "color_regions", "color_seed")
 
 
 def paint_of(p: Mapping) -> dict | None:
@@ -262,6 +262,8 @@ def _color_params() -> tuple[Param, ...]:
 
     return (Param("frame_color", "Frame color", "choice", frame_rules.FRAME_DEFAULT, choices=tuple(frame_rules.FRAME_COLORS),
                   help="the finish of the four sides of the frame"),
+            Param("backing_color", "Backing color", "choice", "white", choices=colors.BACKINGS, when=on,
+                  help="the paint of the backing: white, black, or a tint that harmonizes or contrasts with the swatch"),
             Param("colors", "Colors", "choice", "off", choices=("off", "on"), help="color the elements with filaments"),
             Param("color_count", "Color count", "choice", "4", choices=("1", "2", "3", "4", "5", "6"), when=on,
                   help="colors of the swatch"),
@@ -271,8 +273,6 @@ def _color_params() -> tuple[Param, ...]:
                   help="the finish of the filaments; metallic is also glitter"),
             Param("swatch", "Swatch", "text", "", when=on, help="the chosen swatch"),
             Param("swatch_filaments", "Filaments", "text", "", when=on, hidden=True),
-            Param("backing_color", "Backing color", "choice", "white", choices=colors.BACKINGS, when=on,
-                  help="the paint of the backing: white, black, or a tint that harmonizes or contrasts with the swatch"),
             Param("color_by", "Color by", "choice", "color map", choices=colors.BASES, when=several,
                   help="what decides the color of an element; curving: the amount it asks for"),
             Param("color_order", "Color order", "choice", "light to dark", choices=colors.COLOR_ORDERS,

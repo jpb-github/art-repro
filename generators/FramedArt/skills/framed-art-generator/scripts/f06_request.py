@@ -7,7 +7,7 @@ from f02_contour import ContourError, plan_contour
 from f03_paving import PavingError, plan_paving
 from f04_heights import HeightError, plan_height_map
 from f05_elements import give_heights, number_elements
-from f12_colors import list_text, painted
+from f12_colors import decode_filaments, letters_of, list_text, painted
 
 LENGTHS = ("width", "height", "border", "depth", "backing", "groove", "rear_space")
 CONTOUR_INTS = ("segments", "coverage", "randomness", "seed")
@@ -23,6 +23,11 @@ def colored(args, contour, elements) -> tuple:
     return painted(json.loads(args.paint), contour.beziers, elements) if args.paint else ()
 
 
+def color_letters(args, filaments) -> tuple:
+    """The color letter of every element, () when they are not colored."""
+    return letters_of(decode_filaments(json.loads(args.paint)["filaments"]), filaments) if args.paint else ()
+
+
 def backing_paint(args) -> str:
     """The paint of the backing, "#RRGGBB"; "" when it stays wood."""
     return json.loads(args.paint).get("backing", "") if args.paint else ""
@@ -35,7 +40,7 @@ def write_list(out, elements, filaments, args) -> str:
     if args.frame_color != FRAME_DEFAULT:
         extra.append(("frame", args.frame_color.capitalize(), FRAME_COLORS[args.frame_color], "frame"))
     beside = out.with_name(out.stem + " colors.csv")
-    beside.write_text(list_text(elements, filaments, extra), encoding="utf-8-sig", newline="\n")
+    beside.write_text(list_text(elements, filaments, decode_filaments(paint["filaments"]), extra), encoding="utf-8-sig", newline="\n")
     return beside.name
 
 

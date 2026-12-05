@@ -14,12 +14,16 @@ def swatch(tab):
 
 
 def listed(tab):
-    rows = tab.backing_list
-    return [rows.item(i).text() for i in range(rows.count())]
+    combo = tab.backing_box.combo
+    return [combo.itemText(i) for i in range(combo.count())]
 
 
 def choose(tab, row):
-    tab.backing_list.setCurrentRow(row)
+    tab.backing_box.combo.setCurrentIndex(row)
+
+
+def chosen(tab):
+    return tab.backing_box.combo.currentIndex()
 
 
 def surface(tab, where):
@@ -32,9 +36,11 @@ def surface(tab, where):
     return image.pixelColor(round(fine * (ox + scale * x)), round(fine * (oy + scale * y))).name().upper()
 
 
-def test_the_frame_color_is_always_offered_and_the_backing_with_colors_on(qapp):
+def test_the_frame_color_is_always_offered_and_the_backing_right_after_it_with_colors_on(qapp):
     tab = FramedArtTab()
     assert tab.form.line_visible("Frame color") and not tab.form.line_visible("Backing color")
+    titles = [title for title, _ in tab.form.lines()]
+    assert titles.index("Backing color") == titles.index("Frame color") + 1
     tab.form.set_value("colors", "On")
     assert tab.form.line_visible("Backing color")
 
@@ -44,14 +50,14 @@ def test_six_chips_follow_the_swatch_and_the_choice_keeps_its_place(qapp):
     pick(tab, "Forest")
     forest = colors.backings(swatch(tab))
     assert listed(tab) == ["%s  %s" % (b.name, b.color) for b in forest]
-    assert tab.form.params()["backing_color"] == "white" and tab.backing_list.currentRow() == 0
-    assert not tab.backing_list.item(3).icon().isNull()
+    assert tab.form.params()["backing_color"] == "white" and chosen(tab) == 0
+    assert not tab.backing_box.combo.itemIcon(3).isNull()
     choose(tab, 5)
     assert tab.form.params()["backing_color"] == "contrast dark"
     pick(tab, "Coral reef")
     reef = colors.backings(swatch(tab))
     assert reef[5].color != forest[5].color and listed(tab)[5] == "Contrast dark  " + reef[5].color
-    assert tab.form.params()["backing_color"] == "contrast dark" and tab.backing_list.currentRow() == 5
+    assert tab.form.params()["backing_color"] == "contrast dark" and chosen(tab) == 5
     assert "backing Contrast dark " + reef[5].color in tab.summary_label.text()
 
 
@@ -60,7 +66,7 @@ def test_the_choices_are_remembered_and_reset_gives_white_and_light_wood(qapp):
     choose(tab, 3)
     again = FramedArtTab()
     assert (again.form.params()["backing_color"], again.form.params()["frame_color"]) == ("harmony dark", "dark wood")
-    assert again.backing_list.currentRow() == 3
+    assert chosen(again) == 3
     again.form.set_value("backing_color", "mauve")
     assert again.form.params()["backing_color"] == "harmony dark"
     again.form.set_value("colors", "Off")

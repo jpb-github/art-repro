@@ -1,18 +1,18 @@
 {
- "generators/FramedArt/skills/framed-art-generator/scripts/build_front_view.py": "564aa664c5b9fa927fcd6b4bd3bd6b6b1e9ae506b3763c7acdeb01e12adc0fbb",
+ "generators/FramedArt/skills/framed-art-generator/scripts/build_front_view.py": "76bcac3c903aa946444e1acf9818581bb9c52a76dd617047ebc9bc7249a2cfba",
  "generators/FramedArt/skills/framed-art-generator/scripts/build_model.py": "006bd56ea03ece84c577fa1959f65972f410bf2a509d1243e5c8556a9d096849",
- "generators/FramedArt/skills/framed-art-generator/scripts/f01_rules.py": "a23dfb81c1ac9f767349f527f1a4ba6004c7e1edfa5f57ec14e9f4ee9539a2b2",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f01_rules.py": "8e2d9a9f8ea436671505bca69cff30886169f0f902393f87a3e2a2c928b529b6",
  "generators/FramedArt/skills/framed-art-generator/scripts/f02_contour.py": "1d88e07574ff174531025819e39ce17200ded633301a7ade6f67f6b4520f6057",
  "generators/FramedArt/skills/framed-art-generator/scripts/f03_paving.py": "b25d087cc147134ff71ca84e15a049fa87cb467f40f3eaa38ec3f6a8f28739cc",
  "generators/FramedArt/skills/framed-art-generator/scripts/f04_heights.py": "79255c057275539c8fee2a31885b3e2e836d16884b8195d064db7f9b69c9e729",
- "generators/FramedArt/skills/framed-art-generator/scripts/f05_elements.py": "206824084db06b49bf1c8d96f6734097f0a912da44f6faebd6f0d38abb62ebbd",
- "generators/FramedArt/skills/framed-art-generator/scripts/f06_request.py": "eef5d2511071aef7a22c5def3421e3e710ba96b8f6721e861a87a4d2c75a8f21",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f05_elements.py": "434cdf94ffb9204ebb5e3130a32dc11052e6a805c6d5bac43c12573f4638444e",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f06_request.py": "f58df1829e41b5b0e4a42f753d16fe0f3aa9218acee652bac41cc2608ba8f986",
  "generators/FramedArt/skills/framed-art-generator/scripts/f07_tops.py": "7350e8f943b1147e5a24771533c1e17349262f863c4498dbe50ea971ee79312c",
  "generators/FramedArt/skills/framed-art-generator/scripts/f08_shapes.py": "e52b0e2f26279c6775ec507e6a68abf504f4d29e4ed34cc7b63a61bf7b9aefba",
  "generators/FramedArt/skills/framed-art-generator/scripts/f09_curves.py": "fff6ba9ee68766f19b902d13ac92d843537606b58e0e74911fac1737722a63da",
  "generators/FramedArt/skills/framed-art-generator/scripts/f10_bending.py": "1f6af536762c94dfb67ce2045e296866588e2bad501e2ab5be91e5a654c28f9e",
  "generators/FramedArt/skills/framed-art-generator/scripts/f11_bend.py": "3b867b7f1fd51a043dd9e5b1848872cff5c3ffe0598f99239f7cdc4de66c74b7",
- "generators/FramedArt/skills/framed-art-generator/scripts/f12_colors.py": "3bd94494cfcca870354dfbadbf5a38d8e8a67f80f0c64885655f5bb723d560de",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f12_colors.py": "6bfa36ffbcabe1088ca0513b38e7441d7a4ba4f41dd4d0bd5c404e3d352d14bb",
  "generators/FramedArt/skills/framed-art-generator/scripts/f13_shaping.py": "4b0704d30aba4f9ce820ea74a9378c3bb55cb093915867b36886312bdf16167c",
  "generators/FramedArt/skills/framed-art-generator/scripts/f14_waisting.py": "071fed664f44837a39de61a14ccaa9b805fcdfb9cd0addff792c755764fc6db9"
 }

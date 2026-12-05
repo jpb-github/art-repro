@@ -1,9 +1,8 @@
 """The list of swatches in the group "Colors": a scrolling list with a heading per group, each row a name and its color chips (the
-filament names show on hovering). It is the field of the parameter "swatch": text() is the name of the chosen one. Under the list
-the button "Match filaments", which the tab wires up."""
+filament names show on hovering). It is the field of the parameter "swatch": text() is the name of the chosen one."""
 from PySide6.QtCore import QRect, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 
 from app.theme import LINE
 
@@ -45,19 +44,11 @@ class SwatchList(QWidget):
         self.note = QLabel()
         self.note.setObjectName("fieldLabel")
         self.note.setWordWrap(True)
-        self.match_button = QPushButton("Match filaments")
-        self.match_button.setToolTip("Save an Excel list of the filaments of every manufacturer that come near the colors of the swatch")
-        self.match_button.setAutoDefault(False)
-        self.match_button.setEnabled(False)
-        under = QHBoxLayout()
-        under.addWidget(self.match_button)
-        under.addStretch(1)
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(4)
         box.addWidget(self.head)
         box.addWidget(self.list)
-        box.addLayout(under)
         box.addWidget(self.note)
         self.list.currentItemChanged.connect(self._picked)
 

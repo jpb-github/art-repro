@@ -629,15 +629,25 @@ def painted(paint: dict, contour_beziers, elements) -> tuple:
     return tuple(swatch[i] for i in found)
 
 
-def list_text(elements, filaments, extra=()) -> str:
-    """The list of which element is printed in which filament, as the text of a CSV file; extra: lines after the elements, for the
-    other surfaces (what, name, color, finish)."""
+def letter(i: int) -> str:
+    """The letter of the i-th color of a swatch, the same on the drawing, in the element list and in the color match file."""
+    return chr(ord("A") + i)
+
+
+def letters_of(swatch, filaments) -> tuple:
+    """The letter of every filament of `filaments` (those of the elements), by its place in the swatch."""
+    return tuple(letter(swatch.index(f)) for f in filaments)
+
+
+def list_text(elements, filaments, swatch, extra=()) -> str:
+    """The list of which element is printed in which filament, as the text of a CSV file; swatch: the filaments in the order of
+    their letters; extra: lines after the elements, for the other surfaces (what, name, color, finish)."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(("element", "filament", "color", "finish"))
+    writer.writerow(("element", "letter", "filament", "color", "finish"))
     for e, f in sorted(zip(elements, filaments), key=lambda pair: pair[0].number):
-        writer.writerow((e.number, f.name, f.color, f.finish))
-    writer.writerows(extra)
+        writer.writerow((e.number, letter(swatch.index(f)), f.name, f.color, f.finish))
+    writer.writerows((what, "", *rest) for what, *rest in extra)
     return out.getvalue()
 
 

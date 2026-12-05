@@ -85,11 +85,14 @@ class ParamForm(QWidget):
     validity_changed = Signal(bool)
     sections_toggled = Signal()                  # the user opened or closed a group
 
-    def __init__(self, part: Part, parent: QWidget | None = None, fields: dict | None = None):
-        """fields: name -> a widget of the caller for a text parameter, with text(), setText() and the signal textChanged."""
+    def __init__(self, part: Part, parent: QWidget | None = None, fields: dict | None = None, beside: dict | None = None):
+        """fields: name -> a widget of the caller for a text parameter, with text(), setText() and the signal textChanged.
+        beside: name -> a widget of the caller put just right of the field of that parameter, on a line with a `row`; it is
+        shown and hidden with the line."""
         super().__init__(parent)
         self.part = part
         self._own_fields = fields or {}
+        self._beside = beside or {}
         self._hidden = {p.name: str(p.default) for p in part.params if p.hidden}     # no field: only set_value changes them
         self._widgets: dict[str, QWidget] = {}
         self._error_labels: dict[str, QLabel] = {}
@@ -237,6 +240,8 @@ class ParamForm(QWidget):
                 fields.addWidget(letter)
                 field.setMaximumWidth(84)                   # four digits and a decimal point; the line stays compact
             fields.addWidget(field)
+            if p.name in self._beside:
+                fields.addWidget(self._beside[p.name])
             if i == last_length:                            # the unit of the lengths, right after the last one
                 unit = QLabel("mm")
                 unit.setObjectName("fieldUnit")

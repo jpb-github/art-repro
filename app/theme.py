@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QWidget
 ICON_PATH = Path(__file__).resolve().parent / "assets" / "artframe.ico"
 APP_ID = "ArtRepro.ArtFrameGenerator"
 CHEVRON = (Path(__file__).resolve().parent / "assets" / "chevron.svg").as_posix()      # the combo box arrow
+RANDOMIZE_ICON = Path(__file__).resolve().parent / "assets" / "randomize.svg"           # a die, for the button beside a seed
 
 
 def app_icon() -> QIcon:
@@ -101,6 +102,9 @@ QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid #8FA0A6; bo
 QCheckBox::indicator:hover {{ border-color: {TEAL}; }}
 QCheckBox::indicator:checked {{ background: {TEAL}; border: 1px solid {TEAL}; }}
 QCheckBox:focus {{ outline: none; }}
+QCheckBox:disabled {{ color: #9AA8AD; }}
+QCheckBox::indicator:disabled {{ background: #F1F3F3; border-color: {LINE}; }}
+QDialog {{ background: {CARD}; }}
 QRadioButton::indicator {{ width: 12px; height: 12px; border: 1px solid #8FA0A6; border-radius: 7px; background: #fff; }}
 QRadioButton::indicator:hover {{ border-color: {TEAL}; }}
 QRadioButton::indicator:checked {{ width: 6px; height: 6px; border: 4px solid {TEAL}; }}
@@ -110,6 +114,12 @@ QRadioButton:focus {{ outline: none; }}
 QToolButton#sectionToggle {{ border: none; background: transparent; color: {TEAL}; font-family: {HEAD_FONT};
                             font-size: 10.5pt; padding: 4px 2px; }}
 QToolButton#sectionToggle:hover {{ color: {INK}; }}
+
+/* ---- the randomize button beside a seed ---- */
+QToolButton#randomize {{ background: #fff; border: 1px solid #AEBAC0; border-radius: 5px; padding: 0; }}
+QToolButton#randomize:hover {{ background: #F3F6F6; border-color: {TEAL}; }}
+QToolButton#randomize:pressed {{ background: #E4E9EA; }}
+QToolButton#randomize:focus {{ border: 1px solid {TEAL}; }}
 
 /* ---- buttons ---- */
 QPushButton {{ background: #fff; color: {INK}; border: 1px solid #AEBAC0; border-radius: 6px; padding: 7px 16px;

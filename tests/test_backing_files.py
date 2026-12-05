@@ -21,14 +21,6 @@ def rows(path):
     return list(csv.reader(path.read_text(encoding="utf-8-sig").splitlines()))[1:]
 
 
-def shapes(path):
-    """The polygons and polylines of the front view in drawing order (frame, backing, 4 mitres, ..., groove, edge) and the cells."""
-    root = ET.fromstring(path.read_text(encoding="utf-8"))
-    lines = [e for e in root if e.tag in (SVG + "polygon", SVG + "polyline")]
-    paths = root.findall(SVG + "path")
-    return lines, paths[:-1], paths[-1]
-
-
 def test_the_defaults_and_when_they_apply():
     p = MODEL.normalise({})
     assert (p["frame_color"], p["backing_color"]) == ("light wood", "white")
@@ -71,29 +63,30 @@ def test_dark_surfaces_get_pale_lines():
     assert frame_rules.front_styles("light wood", "#E0897E")["contour"][1] == frame_rules.INK
 
 
-def test_the_svg_has_both_colors_and_the_list_says_them(tmp_path):
+def black_and_white(path):
+    root = ET.fromstring(path.read_text(encoding="utf-8"))
+    return ({e.get("fill") for e in root.iter()} <= {None, "none", "#FFFFFF", "#000000"}
+            and {e.get("stroke") for e in root.iter()} <= {None, "#000000"})
+
+
+def test_the_svg_stays_black_and_white_and_the_list_says_both_colors(tmp_path):
     p = FRONT.normalise({**ON, **DARK})
     svg, beside = run(FRONT, p, tmp_path)
-    lines, cells, _ = shapes(svg)
-    assert lines[0].get("fill") == "#6B4A2F" and lines[1].get("fill") == backing("contrast dark").color
-    assert {e.get("stroke") for e in lines[2:6] + lines[-2:]} == {frame_rules.PALE_INK}
-    assert cells and {c.get("stroke") for c in cells} == {frame_rules.PALE_INK}
+    assert black_and_white(svg)
     listed = rows(beside)
     assert len(listed) == len(elements_of(p)) + 2
-    assert listed[-2] == ["backing", "Contrast dark paint", backing("contrast dark").color, "paint"]
-    assert listed[-1] == ["frame", "Dark wood", "#6B4A2F", "frame"]
+    assert listed[-2] == ["backing", "", "Contrast dark paint", backing("contrast dark").color, "paint"]
+    assert listed[-1] == ["frame", "", "Dark wood", "#6B4A2F", "frame"]
 
 
-def test_with_colors_off_only_the_frame_changes(tmp_path):
+def test_with_colors_off_the_svg_is_the_same_whatever_the_frame(tmp_path):
     (svg,) = run(FRONT, FRONT.normalise({**BASE, "frame_color": "white"}), tmp_path)
-    lines, _, _ = shapes(svg)
-    assert (lines[0].get("fill"), lines[1].get("fill")) == ("#FFFFFF", "#DDC598")
-    assert not list(tmp_path.glob("*.csv"))
+    assert black_and_white(svg) and not list(tmp_path.glob("*.csv"))
 
 
 def test_light_wood_has_no_line_in_the_list(tmp_path):
     _, beside = run(FRONT, FRONT.normalise(ON), tmp_path)
-    assert rows(beside)[-1] == ["backing", "White paint", "#FFFFFF", "paint"] and rows(beside)[-2][0].isdigit()
+    assert rows(beside)[-1] == ["backing", "", "White paint", "#FFFFFF", "paint"] and rows(beside)[-2][0].isdigit()
 
 
 def test_a_paving_without_cells_still_gets_its_backing_and_list(tmp_path):
@@ -101,7 +94,7 @@ def test_a_paving_without_cells_still_gets_its_backing_and_list(tmp_path):
                          "width": "50", "height": "3000", "border": "20"})
     assert elements_of(p) == ()
     svg, beside = run(FRONT, p, tmp_path)
-    assert shapes(svg)[0][1].get("fill") == "#FFFFFF" and rows(beside) == [["backing", "White paint", "#FFFFFF", "paint"]]
+    assert black_and_white(svg) and rows(beside) == [["backing", "", "White paint", "#FFFFFF", "paint"]]
 
 
 @pytest.mark.parametrize("fields", [{**ON, **DARK}, {**BASE, "frame_color": "black"}])

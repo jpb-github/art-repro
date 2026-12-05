@@ -78,10 +78,31 @@ def save(entry: Entry, dest: Path, *, overwrite: bool = False) -> list[Path]:
     for src, tgt in pairs:
         if _inside(tgt, cache_folder) or os.path.abspath(src) == os.path.abspath(tgt):
             raise SaveError("cannot save into the cache or onto the source itself: %s" % tgt)
+    return _copy_all(pairs, overwrite, dest if is_folder and not dest.exists() else None)
+
+
+def save_files(files, folder: Path, *, overwrite: bool = False) -> list[Path]:
+    """Copy the files into folder under their own names, all of them or none. Raises SaveConflict (nothing written) when files
+    would be replaced and overwrite is False."""
+    folder = Path(folder)
+    if folder.is_file():
+        raise SaveError("the destination is a file, not a folder: %s" % folder)
+    pairs = [(Path(f), folder / Path(f).name) for f in files]
+    for src, tgt in pairs:
+        if not src.is_file():
+            raise SaveError("the generated file is no longer available, generate it again: %s" % src.name)
+        if os.path.abspath(src) == os.path.abspath(tgt):
+            raise SaveError("cannot save onto the source itself: %s" % tgt)
+        if tgt.is_dir():
+            raise SaveError("there is a folder where a file should go: %s" % tgt)
+    return _copy_all(pairs, overwrite, None if folder.exists() else folder)
+
+
+def _copy_all(pairs, overwrite: bool, new_folder: Path | None) -> list[Path]:
+    """Copy every (source, target) through a temporary file; new_folder is removed again when that fails."""
     conflicts = [t for _, t in pairs if t.exists()]
     if conflicts and not overwrite:
         raise SaveConflict(conflicts)
-    created = is_folder and not dest.exists()
     temps = []
     try:
         for _, tgt in pairs:
@@ -96,8 +117,8 @@ def save(entry: Entry, dest: Path, *, overwrite: bool = False) -> list[Path]:
         for tmp in temps:
             if tmp.exists():
                 tmp.unlink()
-        if created:
-            shutil.rmtree(dest, ignore_errors=True)
+        if new_folder:
+            shutil.rmtree(new_folder, ignore_errors=True)
         raise SaveError("cannot save: %s" % e)
     return [t for _, t in pairs]
 

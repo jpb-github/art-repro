@@ -40,8 +40,8 @@ def expected(params):
 
 def listed(path):
     rows = list(csv.reader(path.read_text(encoding="utf-8-sig").splitlines()))
-    assert rows[0] == ["element", "filament", "color", "finish"]
-    return {int(n): colors.Filament(name, color, finish) for n, name, color, finish in rows[1:] if n.isdigit()}
+    assert rows[0] == ["element", "letter", "filament", "color", "finish"]
+    return {int(n): colors.Filament(name, color, finish) for n, _, name, color, finish in rows[1:] if n.isdigit()}
 
 
 def test_the_filaments_are_written_and_read_back():
@@ -97,18 +97,22 @@ def test_the_names_carry_the_swatch_and_a_list_comes_beside(part, tmp_path):
 @pytest.mark.parametrize("changes", [{}, {"color_by": "height", "color_order": "dark to light"},
                                      {"color_by": "curving", "curving": "on", "curve_seed": "6", "curve_randomness": "80"},
                                      {"color_count": "1", "swatch_filaments": colors.encode_filaments(SWATCH[1:2])}])
-def test_the_svg_fills_every_element_with_its_filament(tmp_path, changes):
+def test_the_svg_gives_every_number_the_letter_of_its_filament(tmp_path, changes):
     params = FRONT.normalise({**ON, **changes})
     svg, beside = run(FRONT, params, tmp_path)
     want = expected(params)
     assert listed(beside) == want
+    swatch = colors.decode_filaments(params["swatch_filaments"])
+    letters = {n: "ABCDEF"[swatch.index(f)] for n, f in want.items()}
     root = ET.fromstring(svg.read_text(encoding="utf-8"))
-    paths = root.findall("{http://www.w3.org/2000/svg}path")[:-1]
-    assert [p.get("fill") for p in paths] == [want[n].color for n in sorted(want)]
     texts = root.findall("{http://www.w3.org/2000/svg}text")
-    assert [t.get("fill") for t in texts] == [colors.ink(want[int(t.text)].color) for t in texts]
+    assert sorted(t.text for t in texts) == sorted("%d %s" % item for item in letters.items())
+    assert {e.get("fill") for e in root.iter()} <= {None, "none", "#FFFFFF", "#000000"}
+    assert {e.get("stroke") for e in root.iter()} <= {None, "#000000"}
+    rows = list(csv.reader(beside.read_text(encoding="utf-8-sig").splitlines()))[1:]
+    assert all(row[1] == (letters[int(row[0])] if row[0].isdigit() else "") for row in rows)
     if "color_count" not in changes:
-        assert len({f.color for f in want.values()}) >= (2 if changes.get("color_by") == "curving" else 3)
+        assert len(set(letters.values())) >= (2 if changes.get("color_by") == "curving" else 3)
 
 
 def test_the_numbers_are_readable_on_light_and_dark():

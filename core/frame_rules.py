@@ -146,34 +146,36 @@ def front_styles(frame: str = FRAME_DEFAULT, backing: str = "") -> dict:
     return styles
 
 
-def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers: tuple = (), fills: tuple = (),
-             frame: str = FRAME_DEFAULT, backing: str = "") -> str:
-    """The front view as an SVG drawn at true size; numbers: (number, (x, y) of its middle, font size) written over the drawing.
-    fills: for colored elements, of every cell (its color, the color of its number); cells and numbers are then in one order.
-    frame: one of FRAME_COLORS; backing: the paint of the backing, "#RRGGBB", or "" for wood."""
+PAPER_WHITE, BLACK = "#FFFFFF", "#000000"        # the drawing that is saved
+SVG_WIDTHS = {"backing": 0.5, "cell": 0.3, "curved_cell": 0.3, "contour": 0.7}      # mm; the shapes of the front view it keeps
+SVG_MARGIN = 1.0                                # mm around the inside of the frame, so its outline is not cut
+
+
+def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers: tuple = ()) -> str:
+    """The drawing as a black and white SVG at true size, without the sides of the frame: the outline of its inside (the visible
+    opening), the paving cells, the contour, and numbers: (text, (x, y) of its middle, font size) written over them. Coordinates
+    are those of the frame."""
+    x = y = round(f.border - SVG_MARGIN, 3)
+    w, h = round(f.opening_w + 2 * SVG_MARGIN, 3), round(f.opening_h + 2 * SVG_MARGIN, 3)
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-             '<svg xmlns="http://www.w3.org/2000/svg" width="%gmm" height="%gmm" viewBox="0 0 %g %g">' % (
-                 f.width, f.height, f.width, f.height)]
-    painted = iter(fills)
-    styles = front_styles(frame, backing)
+             '<svg xmlns="http://www.w3.org/2000/svg" width="%gmm" height="%gmm" viewBox="%g %g %g %g">' % (w, h, x, y, w, h)]
     for s in front_view(f, beziers, cells):
-        fill, stroke, thickness = styles[s.kind]
-        if fills and s.kind in ("cell", "curved_cell"):
-            fill = next(painted)[0]
-        if s.kind in ("contour", "cell", "curved_cell"):
-            points = ["%.4f,%.4f" % p for p in s.points]
-            if s.kind == "cell":
-                rest = "".join(" L " + p for p in points[1:])
-            else:
-                rest = "".join(" C %s %s %s" % tuple(points[i:i + 3]) for i in range(1, len(points), 3))
-            lines.append('  <path d="M %s%s Z" fill="%s" stroke="%s" stroke-width="%g"/>' % (
-                points[0], rest, fill, stroke, thickness))
+        if s.kind not in SVG_WIDTHS:
             continue
-        dash = ' stroke-dasharray="2 1.5"' if s.dashed else ""
-        lines.append('  <%s points="%s" fill="%s" stroke="%s" stroke-width="%g"%s/>' % (
-            "polygon" if s.closed else "polyline", " ".join("%g,%g" % p for p in s.points), fill, stroke, thickness, dash))
-    for i, (number, (x, y), size) in enumerate(numbers):   # the digits are 0.72 of the font high: half of it below the middle
+        fill = PAPER_WHITE if s.kind == "backing" else "none"
+        if s.kind == "backing":
+            lines.append('  <polygon points="%s" fill="%s" stroke="%s" stroke-width="%g"/>' % (
+                " ".join("%g,%g" % p for p in s.points), fill, BLACK, SVG_WIDTHS[s.kind]))
+            continue
+        points = ["%.4f,%.4f" % p for p in s.points]
+        if s.kind == "cell":
+            rest = "".join(" L " + p for p in points[1:])
+        else:
+            rest = "".join(" C %s %s %s" % tuple(points[i:i + 3]) for i in range(1, len(points), 3))
+        lines.append('  <path d="M %s%s Z" fill="%s" stroke="%s" stroke-width="%g"/>' % (
+            points[0], rest, fill, BLACK, SVG_WIDTHS[s.kind]))
+    for label, (x, y), size in numbers:         # the characters are 0.72 of the font high: half of it below the middle
         lines.append('  <text x="%.4f" y="%.4f" font-family="Arial, sans-serif" font-size="%.4f" text-anchor="middle" '
-                     'fill="%s">%d</text>' % (x, y + 0.36 * size, size, fills[i][1] if fills else styles["cell"][1], number))
+                     'fill="%s">%s</text>' % (x, y + 0.36 * size, size, BLACK, label))
     lines.append("</svg>")
     return "\n".join(lines) + "\n"

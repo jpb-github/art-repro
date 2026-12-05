@@ -1,49 +1,56 @@
 """The Framed Art tab: the form of the wooden frame, its backing, the paving contour, its cells and their heights (generated from
 the catalogue, in collapsible groups whose open state is remembered) on the left; on the right the front view, always following the form, and the backing size, the space in front of and
-behind it, the seed of the contour, the area it covers, the number of cells and the heights. "2D view" saves that view as an SVG with
-the elements numbered, "3D model" saves a STEP file of the frame with every element extruded to its height.
+behind it, the seed of the contour, the area it covers, the number of cells and the heights. "Generate" asks the window for files
+(app.generate_dialog): among them that view as an SVG with the elements numbered and a STEP file of the frame with every element
+extruded to its height.
 
 With colors on, the group "Colors" lists the swatches that the filaments make (the sample of app/assets, or the user's
 filaments.csv of the settings folder), the chosen one colors the elements, and "Colors" is a third thing the view can show.
-"Match filaments" under the list asks the window for the Excel list of real filaments near the swatch
-(match_requested(swatch, shininess, filaments)).
 
-The contour, the cells, the height map and the element tops are random, each with its own seed: the tab draws them at each launch
-and one of them on "New shape", "New paving", "New heights" or "New tops" (for the top shapes that draw something); a typed seed
-brings its draw back. The seeds are not remembered between launches. The
-cells are placed only when "New paving" is pressed, with a new seed unless one was typed; a change that affects them hides them
-until the next press, or until the values are back. Loose or many cells take a while: they are computed beside the window
-(app.paving_job). The height map inside the contour and the heights it gives the elements always follow the form; "Height map |
-Element heights" chooses which of the two is shown in grey (on screen only, not remembered). The tab only emits
-generate_requested(part, params) with the normalised parameters (the seeds among them, so the files hold what is on screen); both
-parts have the same parameters.
+The contour, the cells, the height map, the element tops, curves and waists and the color map are random, each with its own seed.
+The seeds are remembered with the rest of the form (drawn only when nothing is remembered) and change only when typed or with the
+randomize button right of their field. The drawing follows at once, except for the paving: the cells are placed only when "Draw
+paving" is pressed, with the seed of the form; a change that affects them hides them until the next press, or until the values are
+back. Loose or many cells take a while: they are computed beside the window (app.paving_job). The height map inside the contour
+and the heights it gives the elements always follow the form; "Height map | Element heights" chooses which of the two is shown in
+grey (on screen only, not remembered). The tab only emits
+generate_requested(params) with the normalised parameters (the seeds among them, so the files hold what is on screen); every
+output is made from them.
 """
 import random
 from collections import Counter
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QRadioButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QRadioButton, QToolButton, QVBoxLayout, QWidget
 
 from app import settings
 from app.front_view import FrontView
 from app.param_form import ParamForm, _scrolling
 from app.paving_job import PavingJob
-from app.backing_list import BackingList
+from app.backing_box import BackingBox
 from app.swatch_list import SwatchList
+from app.theme import RANDOMIZE_ICON
 from core import colors
 from core.catalogue import CELL_KEYS, MAP_KEYS, SEEDS, contour_of, frame_of, get_part, height_map_of, paint_of, paving_of
 from core.elements import give_heights, number_elements
-from core.tops import RANDOM_SHAPES
 
 HINT = ("A wooden frame with room behind its backing for the electronics; the red contour bounds the paving. All dimensions "
-        "in mm. 2D view saves an SVG at true size, 3D model a STEP file.")
+        "in mm. Generate saves the files you choose.")
 NO_VIEW = "Nothing to draw: the form has an error."
 SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed", "curve_seed", "color_seed", "shape_seed")
+RANDOMIZE_TIPS = {"seed": "Randomize: a new paving contour",
+                  "paving_seed": "Randomize the paving seed; Draw paving places its cells",
+                  "map_seed": "Randomize: a new height map",
+                  "top_seed": "Randomize the top shapes (3D model only)",
+                  "curve_seed": "Randomize the curving of the elements (3D model only)",
+                  "shape_seed": "Randomize the shaping of the elements (3D model only)",
+                  "color_seed": "Randomize: a new color map"}
 STANDARD_FILAMENTS = Path(__file__).resolve().parent / "assets" / "filaments.csv"
 MAP_SHAPE = ("width", "height", "border", "segments", "coverage", "randomness", "seed")      # the contour the map fills
 SLOW_CELLS = {True: 0, False: 100}           # loose (True) or fitted cells: above this number they are computed beside the window
-OUT_OF_DATE = "out of date, press New paving"
+OUT_OF_DATE = "out of date, press Draw paving"
 COMPUTING = "computing ..."
 
 
@@ -74,9 +81,21 @@ def _library_note(library, folder: Path) -> tuple:
 
 
 def _placed(params: dict, stop=None) -> tuple:
-    """(paving, its cells as numbered elements): what "New paving" computes."""
+    """(paving, its cells as numbered elements): what "Draw paving" computes."""
     paving = paving_of(params, stop)
     return paving, number_elements(paving.cells)
+
+
+def _randomize_button(name: str) -> QToolButton:
+    button = QToolButton()
+    button.setObjectName("randomize")
+    button.setIcon(QIcon(str(RANDOMIZE_ICON)))
+    button.setIconSize(QSize(18, 18))
+    button.setFixedSize(32, 32)
+    button.setToolTip(RANDOMIZE_TIPS[name])
+    button.setAccessibleName(RANDOMIZE_TIPS[name])
+    button.setCursor(Qt.PointingHandCursor)
+    return button
 
 
 def _cell_key(params: dict) -> tuple:
@@ -84,13 +103,11 @@ def _cell_key(params: dict) -> tuple:
 
 
 class FramedArtTab(QWidget):
-    generate_requested = Signal(object, dict)
-    match_requested = Signal(str, str, object)      # the swatch, its shininess, its filaments
+    generate_requested = Signal(dict)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self._front = get_part("framed_art_front")
-        self._model = get_part("framed_art_model")
+        self._part = get_part("framed_art_front")                    # both parts have the same parameters
         self._busy = False
         self._holding = False                    # True while several fields are set at once
         self._params: dict | None = None
@@ -106,15 +123,18 @@ class FramedArtTab(QWidget):
         self._swatches: dict = {}                # (count, vividness, finish) -> the swatches
         self._color_map = None                   # (key, color map) as last drawn
         self._colored = False                    # colors were on at the last look
-        self.backing_list = BackingList()
-        self.form = ParamForm(self._front, fields={"swatch": self.swatch_list, "backing_color": self.backing_list})
-        self.form.restore(settings.load_form("framed_art"))
+        self.backing_box = BackingBox()
+        self.randomize_buttons = {name: _randomize_button(name) for name in SEED_FIELDS}
+        self.form = ParamForm(self._part, fields={"swatch": self.swatch_list, "backing_color": self.backing_box},
+                              beside=self.randomize_buttons)
+        remembered = settings.load_form("framed_art")
+        self.form.restore(remembered)
         opened = settings.load_open("framed_art")
         if opened is not None:
             self.form.set_open_sections(opened)
-        for name in SEED_FIELDS:                                        # a new shape and paving at each launch
-            self.form.set_value(name, random.randrange(SEEDS))
-        self._own_seed = self._seed_text("paving_seed")                 # the paving seed as the tab left it
+        for name in SEED_FIELDS:                                        # nothing remembered: a first draw
+            if name not in remembered:
+                self.form.set_value(name, random.randrange(SEEDS))
         self.view = FrontView()
         self.summary_label = QLabel()
         self.summary_label.setObjectName("pieceTotal")
@@ -123,30 +143,16 @@ class FramedArtTab(QWidget):
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         self.reset_button = QPushButton("Reset to defaults")
-        self.shape_button = QPushButton("New shape")
-        self.shape_button.setToolTip("Draw a new random seed for the paving contour")
-        self.paving_button = QPushButton("New paving")
-        self.paving_button.setToolTip("Place the cells, with a new random seed unless you have typed one; the contour stays")
-        self.heights_button = QPushButton("New heights")
-        self.heights_button.setToolTip("Draw a new random seed for the height map")
-        self.tops_button = QPushButton("New tops")
-        self.tops_button.setToolTip("Draw a new random seed for the top shapes (3D model only)")
-        self.curves_button = QPushButton("New curves")
-        self.curves_button.setToolTip("Draw a new random seed for the curving of the elements (3D model only)")
-        self.waists_button = QPushButton("New waists")
-        self.waists_button.setToolTip("Draw a new random seed for the shaping of the elements (3D model only)")
-        self.colors_button = QPushButton("New colors")
-        self.colors_button.setToolTip("Draw a new random seed for the color map")
-        self.front_button = QPushButton("2D view")
-        self.front_button.setToolTip("Save the front view as an SVG file")
-        self.model_button = QPushButton("3D model")
-        self.model_button.setToolTip("Build the 3D model of the frame and save it as a STEP file")
-        self.model_button.setObjectName("primary")
-        self.model_button.setDefault(True)
-        self.model_button.setCursor(Qt.PointingHandCursor)
+        self.paving_button = QPushButton("Draw paving")
+        self.paving_button.setToolTip("Place the cells of the paving seed inside the contour")
+        self.generate_button = QPushButton("Generate")
+        self.generate_button.setToolTip("Choose the files to make, and the folder to save them in")
+        self.generate_button.setObjectName("primary")
+        self.generate_button.setDefault(True)
+        self.generate_button.setCursor(Qt.PointingHandCursor)
         title = QLabel("Framed Art")
         title.setObjectName("partTitle")
-        subtitle = QLabel(self._front.group)
+        subtitle = QLabel(self._part.group)
         subtitle.setObjectName("partGroup")
         self.map_toggle = QRadioButton("Height map")
         self.map_toggle.setToolTip("Show the height map in grey inside the contour")
@@ -173,20 +179,15 @@ class FramedArtTab(QWidget):
         buttons.setSpacing(10)
         buttons.addWidget(hint, 1)
         buttons.addWidget(self.reset_button, 0, Qt.AlignBottom)
-        buttons.addWidget(self.front_button, 0, Qt.AlignBottom)
-        buttons.addWidget(self.model_button, 0, Qt.AlignBottom)
+        buttons.addWidget(self.generate_button, 0, Qt.AlignBottom)
         right = QVBoxLayout()
         right.setSpacing(4)
         right.addWidget(self.view, 1)
         right.addWidget(self.summary_label)
-        # under the view: the buttons that draw it again, and below them those for the 3D model only
-        for row in ((self.shape_button, self.paving_button, self.heights_button), (self.tops_button, self.curves_button, self.waists_button, self.colors_button)):
-            draws = QHBoxLayout()
-            draws.setSpacing(10)
-            draws.addStretch(1)
-            for button in row:
-                draws.addWidget(button)
-            right.addLayout(draws)
+        draws = QHBoxLayout()                                   # under the view: the button that places the cells
+        draws.addStretch(1)
+        draws.addWidget(self.paving_button)
+        right.addLayout(draws)
         body = QHBoxLayout()
         body.setSpacing(20)
         self.form_area = _scrolling(self.form)
@@ -212,28 +213,22 @@ class FramedArtTab(QWidget):
         self.form.changed.connect(self._update_view)
         self.form.changed.connect(self._remember)
         self.form.sections_toggled.connect(lambda: settings.remember_open("framed_art", self.form.open_sections()))
-        self.front_button.clicked.connect(lambda: self._emit(self._front))
-        self.model_button.clicked.connect(lambda: self._emit(self._model))
+        self.generate_button.clicked.connect(self._generate)
         self.reset_button.clicked.connect(self._reset)
-        self.shape_button.clicked.connect(lambda: self.new_seed("seed"))
         self.paving_button.clicked.connect(self.place_paving)
-        self.heights_button.clicked.connect(lambda: self.new_seed("map_seed"))
-        self.tops_button.clicked.connect(lambda: self.new_seed("top_seed"))
-        self.curves_button.clicked.connect(lambda: self.new_seed("curve_seed"))
-        self.waists_button.clicked.connect(lambda: self.new_seed("shape_seed"))
-        self.colors_button.clicked.connect(lambda: self.new_seed("color_seed"))
-        self.swatch_list.match_button.clicked.connect(self._match)
+        for name, button in self.randomize_buttons.items():
+            button.clicked.connect(lambda _on=False, name=name: self.new_seed(name))
         for toggle, shade in ((self.map_toggle, "map"), (self.elements_toggle, "elements"), (self.colors_toggle, "colors")):
             toggle.toggled.connect(lambda on, shade=shade: self.view.set_shade(shade) if on else None)
         self.paving_job.finished.connect(self._paving_done)
         self._update_buttons()
         self._update_view()
+        self._remember()                                                # the first draw stays for the next launch
 
     def _remember(self) -> None:
-        """The last valid values of the form are kept for the next launch, except the seeds."""
+        """The last valid values of the form are kept for the next launch, the seeds among them."""
         if self.form.is_valid() and not self._holding:
-            settings.remember_form("framed_art", {k: v for k, v in self.form.raw().items()
-                                                  if k not in SEED_FIELDS + ("swatch_filaments",)})
+            settings.remember_form("framed_art", {k: v for k, v in self.form.raw().items() if k != "swatch_filaments"})
 
     def _seed_text(self, name: str) -> str:
         return str(self.form.raw()[name]).strip()
@@ -255,8 +250,6 @@ class FramedArtTab(QWidget):
                 self.form.set_value(name, kept[name])
             else:
                 self.new_seed(name)
-                if name == "paving_seed":
-                    self._own_seed = self._seed_text(name)
         self._holding = False
         self._update_view()
         self._remember()
@@ -268,27 +261,7 @@ class FramedArtTab(QWidget):
     def _update_buttons(self, *_args) -> None:
         ready = self.form.is_valid() and not self._busy
         self.paving_button.setEnabled(self.form.is_valid())
-        self.front_button.setEnabled(ready)
-        self.model_button.setEnabled(ready)
-        self.swatch_list.match_button.setEnabled(not self._busy and bool(self._chosen_filaments()))
-        shape = str(self.form.raw()["top_shape"]).lower()
-        self.tops_button.setEnabled(self.form.is_valid() and shape in RANDOM_SHAPES)
-        self.curves_button.setEnabled(self.form.is_valid() and str(self.form.raw()["curving"]).lower() == "on")
-        self.waists_button.setEnabled(self.form.is_valid() and str(self.form.raw()["shaping"]).lower() == "on")
-        params = self.form.params()
-        paint = paint_of(params) if params else None
-        self.colors_button.setEnabled(bool(paint) and paint["by"] == "color map" and len(colors.decode_filaments(paint["filaments"])) > 1)
-
-    def _chosen_filaments(self) -> tuple:
-        """The filaments of the chosen swatch; none with colors off."""
-        raw = self.form.raw()
-        return colors.decode_filaments(str(raw["swatch_filaments"])) if str(raw["colors"]).lower() == "on" else ()
-
-    def _match(self) -> None:
-        wanted = self._chosen_filaments()
-        if wanted:
-            raw = self.form.raw()
-            self.match_requested.emit(str(raw["swatch"]), str(raw["color_finish"]).lower(), wanted)
+        self.generate_button.setEnabled(ready)
 
     def _swatches_of(self, count: int, vividness: str, finish: str):
         key = (count, vividness, finish)
@@ -304,7 +277,7 @@ class FramedArtTab(QWidget):
             found = self._swatches_of(int(raw["color_count"]), str(raw["color_vividness"]).lower(), str(raw["color_finish"]).lower())
             self.swatch_list.set_swatches(found)
             pick = colors.chosen(found, str(raw["swatch"]))
-            self.backing_list.set_choices(colors.backings(pick.filaments) if pick else ())
+            self.backing_box.set_choices(colors.backings(pick.filaments) if pick else ())
             held, self._holding = self._holding, True
             if pick:
                 self.form.set_value("swatch", pick.name)
@@ -371,14 +344,9 @@ class FramedArtTab(QWidget):
             self._show(params, None, OUT_OF_DATE)
 
     def place_paving(self) -> None:
-        """"New paving": the cells of a new seed, or of the one typed since the last press."""
+        """"Draw paving": the cells of the seed in the form."""
         if not self.form.is_valid():
             return
-        if self._seed_text("paving_seed") == self._own_seed:
-            self._holding = True
-            self.new_seed("paving_seed")
-            self._holding = False
-        self._own_seed = self._seed_text("paving_seed")
         self._params = params = self.form.params()
         self._paving = None
         self.paving_job.cancel()
@@ -424,7 +392,7 @@ class FramedArtTab(QWidget):
                                        cells, _heights_text(params, self._map[1], elements))
                                    + ("\n" + colored if colored else ""))
 
-    def _emit(self, part) -> None:
+    def _generate(self) -> None:
         params = self.form.params()
         if params is not None:
-            self.generate_requested.emit(part, params)
+            self.generate_requested.emit(params)

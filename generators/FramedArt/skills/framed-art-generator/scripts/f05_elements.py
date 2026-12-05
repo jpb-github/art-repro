@@ -122,12 +122,14 @@ def give_heights(elements, height_map) -> tuple:
     return tuple(replace(e, height=min(max(_average(e, height_map), low), high)) for e in elements)
 
 
-def text_size(number: int, room: float, largest: float) -> float:
-    """The font size at which the digits of a number fit in a circle of radius `room` (a digit about 0.6 wide, 0.72 high)."""
-    digits = len(str(number))
-    return min(largest, room / math.hypot(0.3 * digits, 0.36))
+def text_size(label, room: float, largest: float) -> float:
+    """The font size at which a number, or a number and its color letter, fits in a circle of radius `room` (a character about
+    0.6 wide, 0.72 high)."""
+    return min(largest, room / math.hypot(0.3 * len(str(label)), 0.36))
 
 
-def numbers_of(elements, largest: float = NUMBER_MM) -> tuple:
-    """(number, place, font size) of every element, for the drawing."""
-    return tuple((e.number, e.label, text_size(e.number, e.room, largest)) for e in elements)
+def numbers_of(elements, largest: float = NUMBER_MM, letters: tuple = ()) -> tuple:
+    """(text, place, font size) of every element, for the drawing: its number, followed by its color letter when `letters`
+    (one per element, in their order) are given."""
+    labels = ["%d %s" % (e.number, letters[i]) if letters else e.number for i, e in enumerate(elements)]
+    return tuple((label, e.label, text_size(label, e.room, largest)) for label, e in zip(labels, elements))

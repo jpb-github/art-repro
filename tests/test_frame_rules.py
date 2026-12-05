@@ -52,13 +52,13 @@ def test_the_front_view_shapes():
     assert [s.kind for s in shapes if s.dashed] == ["groove", "edge"]
 
 
-def test_the_svg_is_at_true_size_and_has_no_text():
+def test_the_svg_is_the_inside_of_the_frame_at_true_size_in_black_and_white():
     root = ET.fromstring(svg_text(frame()))
-    assert (root.get("width"), root.get("height"), root.get("viewBox")) == ("300mm", "200mm", "0 0 300 200")
+    assert (root.get("width"), root.get("height"), root.get("viewBox")) == ("266mm", "166mm", "17 17 266 166")
     ns = "{http://www.w3.org/2000/svg}"
-    assert len(root.findall(ns + "polygon")) == 4 and len(root.findall(ns + "polyline")) == 4
-    assert not root.findall(ns + "text")
-    assert sum(1 for e in root if e.get("stroke-dasharray")) == 2
+    (outline,) = list(root)                              # no sides, mitres or hidden lines
+    assert outline.tag == ns + "polygon" and outline.get("points") == "18,18 282,18 282,182 18,182"
+    assert (outline.get("fill"), outline.get("stroke")) == ("#FFFFFF", "#000000")
 
 
 def test_a_contour_is_drawn_over_the_backing_under_the_hidden_lines():
@@ -67,7 +67,7 @@ def test_a_contour_is_drawn_over_the_backing_under_the_hidden_lines():
     assert [s.kind for s in shapes][-3:] == ["contour", "groove", "edge"]
     assert shapes[-3].points == ((100, 100), (110, 90), (120, 90), (130, 100), (120, 110), (110, 110), (100, 100))
     root = ET.fromstring(svg_text(frame(), beziers))
-    assert root.find("{http://www.w3.org/2000/svg}path").get("stroke") == "#A5473D"
+    assert root.find("{http://www.w3.org/2000/svg}path").get("stroke") == "#000000"
 
 
 @pytest.mark.parametrize("name", sorted(DEFAULTS))

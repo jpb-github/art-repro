@@ -10,12 +10,12 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import settings  # noqa: E402
-from app.framed_art_tab import FramedArtTab  # noqa: E402
+from app.framed_art_tab import SEED_FIELDS, FramedArtTab  # noqa: E402
 from app.front_view import grey_of, number_pixels  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
-from app.save_flow import FILTERS  # noqa: E402
+from app.outputs import MODEL  # noqa: E402
 from core.cache import Cache  # noqa: E402
-from core.catalogue import contour_of, elements_of, height_map_of, paving_of  # noqa: E402
+from core.catalogue import contour_of, elements_of, get_part, height_map_of, paving_of  # noqa: E402
 from core.elements import Element  # noqa: E402
 from core.frame_paving import PavingStopped  # noqa: E402
 from core.jobs import JobService  # noqa: E402
@@ -40,21 +40,20 @@ def test_an_invalid_field_empties_the_view_and_disables_the_buttons(qapp):
     tab = FramedArtTab()
     tab.form.widget("rear_space").setText("60")
     assert not tab.view.has_view() and tab.summary_label.text() == ""
-    assert not tab.front_button.isEnabled() and not tab.model_button.isEnabled()
+    assert not tab.generate_button.isEnabled()
     assert "depth" in tab.form.field_error("rear_space")
     tab.reset_button.click()
-    assert tab.view.has_view() and tab.front_button.isEnabled() and tab.model_button.isEnabled()
+    assert tab.view.has_view() and tab.generate_button.isEnabled()
 
 
-def test_each_button_asks_for_its_part(qapp):
+def test_generate_asks_for_files_with_the_values_of_the_form(qapp):
     tab = FramedArtTab()
     asked = []
-    tab.generate_requested.connect(lambda part, params: asked.append((part.key, params["width"])))
-    tab.front_button.click()
-    tab.model_button.click()
-    assert asked == [("framed_art_front", "300mm"), ("framed_art_model", "300mm")]
+    tab.generate_requested.connect(lambda params: asked.append(params["width"]))
+    tab.generate_button.click()
+    assert asked == ["300mm"] and tab.generate_button.text() == "Generate"
     tab.set_busy(True)
-    assert not tab.front_button.isEnabled() and not tab.model_button.isEnabled()
+    assert not tab.generate_button.isEnabled()
 
 
 def test_the_form_is_remembered(qapp):
@@ -63,18 +62,16 @@ def test_the_form_is_remembered(qapp):
 
 
 def test_the_window_connects_the_tab(tmp_path, qapp):
-    window = MainWindow(JobService(Cache(tmp_path / "cache")))
+    asked = []
+    window = MainWindow(JobService(Cache(tmp_path / "cache")), ask_outputs=lambda parent, p: asked.append(p["width"]))
     try:
         tab = window.framed_art_tab
-        started = []
-        window.controller.start = lambda part, params: started.append(part.key) or True
-        tab.front_button.click()
-        assert started == ["framed_art_front"]
+        tab.generate_button.click()
+        assert asked == ["300mm"]
         window._set_busy(True)
-        assert not tab.model_button.isEnabled()
+        assert not tab.generate_button.isEnabled()
         window._set_busy(False)
-        assert tab.model_button.isEnabled()
-        assert FILTERS[".svg"].startswith("SVG files")
+        assert tab.generate_button.isEnabled()
     finally:
         window.close()
 
@@ -104,33 +101,61 @@ def seed_of(tab):
     return tab.form.params()["seed"]
 
 
-def test_a_new_seed_at_each_launch_and_on_new_shape_and_it_is_on_screen(qapp, monkeypatch):
-    draws = iter([111, 9, 8, 7, 3, 5, 4, 222, 9, 8, 7, 3, 5, 4, 222, 333])  # contour, paving, heights, tops, curves, colors; clicks
+def randomize(tab, name):
+    tab.randomize_buttons[name].click()
+
+
+def test_the_seeds_are_drawn_once_then_kept_until_randomized(qapp, monkeypatch):
+    draws = iter([111, 9, 8, 7, 3, 5, 4, 111, 333])     # the first launch: one per seed; then the clicks
     monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
     tab = FramedArtTab()
     assert seed_of(tab) == 111 and tab.form.widget("seed").text() == "111"
     assert tab.summary_label.text().splitlines()[1] == "Contour: seed 111, covers 50.0 % (216 cm\u00b2)"
-    tab = FramedArtTab()                          # the next launch does not take up the old seed
-    assert seed_of(tab) == 222
-    before = tab.view.beziers()
-    tab.shape_button.click()                      # a draw of the same number is drawn again
-    assert seed_of(tab) == 333 and tab.view.beziers() != before
+    first = tab.form.params()
+    again = FramedArtTab()                          # the next launch takes up the seeds, drawing nothing
+    assert all(again.form.params()[name] == first[name] for name in SEED_FIELDS)
+    before = again.view.beziers()
+    randomize(again, "seed")                        # a draw of the same number is drawn again
+    assert seed_of(again) == 333 and again.view.beziers() != before
+    assert seed_of(FramedArtTab()) == 333
+
+
+@pytest.mark.parametrize("name", SEED_FIELDS)
+def test_each_randomize_button_changes_its_seed_only_and_it_is_remembered(qapp, name):
+    tab = FramedArtTab()
+    for field, value in (("top_shape", "Faceted"), ("curving", "On"), ("shaping", "On"), ("colors", "On")):
+        tab.form.set_value(field, value)
+    before = tab.form.params()
+    randomize(tab, name)
+    after = tab.form.params()
+    assert [n for n in SEED_FIELDS if after[n] != before[n]] == [name]
+    assert settings.load_form("framed_art")[name] == str(after[name])
+    assert FramedArtTab().form.params()[name] == after[name]
+
+
+def test_each_randomize_button_is_just_right_of_its_seed(qapp):
+    tab = FramedArtTab()
+    for name in SEED_FIELDS:
+        button, field = tab.randomize_buttons[name], tab.form.widget(name)
+        row = field.parentWidget().layout().itemAt(0).layout()
+        widgets = [row.itemAt(i).widget() for i in range(row.count())]
+        assert widgets[widgets.index(field) + 1] is button and not button.icon().isNull()
 
 
 def test_a_typed_seed_brings_its_shape_back(qapp):
     tab = FramedArtTab()
     tab.form.widget("seed").setText("4242")
     first = tab.view.beziers()
-    tab.shape_button.click()
+    randomize(tab, "seed")
     tab.form.widget("seed").setText("4242")
     assert tab.view.beziers() == first == contour_of(tab.form.params()).beziers
 
 
-def test_the_seed_is_not_remembered_and_reset_keeps_it(qapp):
+def test_the_seed_is_remembered_and_reset_keeps_it(qapp):
     tab = FramedArtTab()
     tab.form.widget("segments").setText("11")
     tab.form.widget("seed").setText("4242")
-    assert "seed" not in settings.load_form("framed_art") and settings.load_form("framed_art")["segments"] == "11"
+    assert settings.load_form("framed_art")["seed"] == "4242" and settings.load_form("framed_art")["segments"] == "11"
     tab.reset_button.click()
     assert seed_of(tab) == 4242 and tab.form.params()["segments"] == 8
 
@@ -140,7 +165,7 @@ def test_a_bad_seed_is_reported_and_not_replaced_silently(qapp, text):
     tab = FramedArtTab()
     tab.form.widget("seed").setText(text)
     assert tab.form.widget("seed").text() == text and tab.form.field_error("seed")
-    assert not tab.front_button.isEnabled() and not tab.view.has_view()
+    assert not tab.generate_button.isEnabled() and not tab.view.has_view()
     tab.reset_button.click()                      # reset repairs it with a fresh draw
     assert tab.form.is_valid() and tab.view.has_view()
 
@@ -183,7 +208,7 @@ def test_the_summary_does_not_overlap_the_view_in_the_smallest_window(tmp_path, 
         window.close()
 
 
-OUT_OF_DATE = "Paving: out of date, press New paving"
+OUT_OF_DATE = "Paving: out of date, press Draw paving"
 
 
 def paving_line(tab):
@@ -195,7 +220,7 @@ def drawn(cells):
 
 
 def place(tab, **fields):
-    """Type the fields and a paving seed, press New paving and wait for the cells."""
+    """Type the fields and a paving seed, press Draw paving and wait for the cells."""
     fields.setdefault("paving_seed", "5")
     for name, text in fields.items():
         tab.form.set_value(name, text)
@@ -210,13 +235,13 @@ def counting(monkeypatch):
     return calls
 
 
-def test_no_cells_until_new_paving_is_pressed(qapp, monkeypatch):
+def test_no_cells_until_draw_paving_is_pressed(qapp, monkeypatch):
     calls = counting(monkeypatch)
     tab = FramedArtTab()
     assert tab.view.cells() == () and paving_line(tab) == OUT_OF_DATE
     for name, text in (("cells", "12"), ("rotation", "3"), ("width", "400"), ("seed", "8"), ("paving_seed", "6")):
         tab.form.widget(name).setText(text)
-    tab.shape_button.click()
+    randomize(tab, "seed")
     tab.reset_button.click()
     assert calls == [] and tab.view.cells() == ()
     tab.paving_button.click()
@@ -230,25 +255,25 @@ def test_the_placed_paving_is_shown_and_counted(qapp):
     assert paving_line(tab) == "Paving: %d cells (asked about 25), average %.1f cm\u00b2, seed 5" % (len(r.cells), r.average / 100)
 
 
-def test_new_paving_draws_a_seed_unless_one_was_typed_since_the_last_press(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 3, 5, 4, 41, 77, 88])       # launch: contour, paving, heights, tops, curves, colors; presses
-    monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
+def test_draw_paving_places_the_cells_of_the_seed_and_keeps_it(qapp):
     tab = FramedArtTab()
     contour = tab.view.beziers()
-    tab.paving_button.click()                           # nothing typed since launch: a new seed
-    assert tab.form.params()["paving_seed"] == 77 and tab.view.cells() == drawn(paving_of(tab.form.params()).cells)
     tab.form.widget("paving_seed").setText("4242")
-    tab.paving_button.click()                           # typed: used as it is
-    assert tab.form.params()["paving_seed"] == 4242 and tab.view.cells() == drawn(paving_of(tab.form.params()).cells)
-    tab.paving_button.click()                           # not typed since: a new one
-    assert tab.form.params()["paving_seed"] == 88 and tab.view.beziers() == contour
+    for _ in range(2):
+        tab.paving_button.click()
+        assert tab.form.params()["paving_seed"] == 4242 and tab.view.cells() == drawn(paving_of(tab.form.params()).cells)
+    assert tab.view.beziers() == contour
 
 
-def test_a_seed_typed_before_the_first_press_is_used(qapp):
+def test_randomizing_the_paving_seed_hides_the_cells_until_draw_paving(qapp, monkeypatch):
     tab = FramedArtTab()
-    tab.form.widget("paving_seed").setText("1234")
+    place(tab, cells="8")
+    calls = counting(monkeypatch)
+    randomize(tab, "paving_seed")
+    seed = tab.form.params()["paving_seed"]
+    assert seed != 5 and calls == [] and tab.view.cells() == () and paving_line(tab) == OUT_OF_DATE
     tab.paving_button.click()
-    assert tab.form.params()["paving_seed"] == 1234 and tab.view.cells()
+    assert tab.form.params()["paving_seed"] == seed and tab.view.cells() == drawn(paving_of(tab.form.params()).cells)
 
 
 @pytest.mark.parametrize("name, text", [("width", "400"), ("height", "250"), ("border", "20"), ("segments", "9"),
@@ -275,7 +300,7 @@ def test_a_change_that_does_not_affect_the_cells_keeps_them(qapp, name, text):
     assert tab.view.cells() == cells and paving_line(tab).startswith("Paving: ") and paving_line(tab) != OUT_OF_DATE
 
 
-def test_an_invalid_form_disables_new_paving_and_keeps_the_cells_for_later(qapp):
+def test_an_invalid_form_disables_draw_paving_and_keeps_the_cells_for_later(qapp):
     tab = FramedArtTab()
     place(tab, cells="8")
     cells = tab.view.cells()
@@ -283,18 +308,6 @@ def test_an_invalid_form_disables_new_paving_and_keeps_the_cells_for_later(qapp)
     assert not tab.paving_button.isEnabled() and not tab.view.has_view() and "fitted" in tab.form.field_error("fit")
     tab.form.widget("fit").setText("-1")
     assert tab.paving_button.isEnabled() and tab.view.cells() == cells
-
-
-def test_the_paving_seed_is_drawn_at_launch_not_remembered_and_kept_by_reset(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 3, 5, 4, 2, 42, 7, 6, 3, 5, 4])
-    monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
-    tab = FramedArtTab()
-    tab.form.widget("cells").setText("30")
-    tab.form.widget("paving_seed").setText("4242")
-    assert "paving_seed" not in settings.load_form("framed_art") and settings.load_form("framed_art")["cells"] == "30"
-    tab.reset_button.click()
-    assert tab.form.params()["paving_seed"] == 4242 and tab.form.params()["cells"] == 25 and tab.form.params()["seed"] == 1
-    assert FramedArtTab().form.params()["paving_seed"] == 42
 
 
 def test_a_paving_without_any_cell_is_said_on_screen(qapp):
@@ -343,7 +356,7 @@ def test_slow_cells_are_computed_beside_the_window(qapp, monkeypatch, fields):
     tab, held = slow_tab(monkeypatch, **fields)
     params, release, _ = held.started(1)                     # the click came back while the computation still runs
     assert tab.paving_job.is_running() and tab.view.cells() == () and paving_line(tab) == "Paving: computing ..."
-    assert tab.front_button.isEnabled()
+    assert tab.generate_button.isEnabled()
     release.set()
     for _ in range(4000):                                    # the result arrives through the event loop, without help
         qapp.processEvents()
@@ -439,7 +452,7 @@ def test_the_map_parameters_leave_the_cells_alone(qapp, monkeypatch):
     for name, text in (("map_style", "Spiral"), ("map_order", "Ordered"), ("height_min", "2"), ("height_steps", "5"),
                        ("map_regions", "4"), ("map_smoothness", "0"), ("map_seed", "5")):
         tab.form.set_value(name, text)
-    tab.heights_button.click()
+    randomize(tab, "map_seed")
     assert tab.view.cells() == cells and calls == []
 
 
@@ -457,18 +470,12 @@ def test_the_map_is_computed_only_when_it_changes(qapp, monkeypatch):
     assert len(calls) == 2
 
 
-def test_new_heights_redraws_the_map_only_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 3, 5, 4, 7, 99, 2, 42, 8, 6, 3, 5, 4])
-    monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
+def test_randomizing_the_heights_redraws_the_map_only(qapp):
     tab = FramedArtTab()
-    contour, before = tab.view.beziers(), tab.view.height_map()
-    tab.heights_button.click()                      # a draw of the same number is drawn again
-    assert tab.form.params()["map_seed"] == 99 and tab.view.height_map() != before and tab.view.beziers() == contour
-    tab.form.set_value("map_regions", "9")
-    assert "map_seed" not in settings.load_form("framed_art")
-    tab.reset_button.click()
-    assert tab.form.params()["map_seed"] == 99 and tab.form.params()["map_regions"] == 8
-    assert FramedArtTab().form.params()["map_seed"] == 8
+    contour, before, seed = tab.view.beziers(), tab.view.height_map(), tab.form.params()["map_seed"]
+    randomize(tab, "map_seed")
+    assert tab.form.params()["map_seed"] != seed and tab.view.height_map() != before and tab.view.beziers() == contour
+    assert tab.view.height_map() == height_map_of(tab.form.params())
 
 
 def test_the_map_is_painted_in_greys_neither_black_nor_white_inside_the_contour(qapp):
@@ -617,86 +624,77 @@ def test_the_numbers_are_written_in_the_elements_on_screen(qapp, shade):
 
 # ---- the top shapes ----
 
-def test_new_tops_is_for_the_random_shapes_and_its_seed_behaves_like_the_others(qapp, monkeypatch):
-    draws = iter([1, 41, 7, 6, 3, 5, 4, 6, 55, 2, 42, 8, 9, 3, 5, 4])
-    monkeypatch.setattr("app.framed_art_tab.random.randrange", lambda n: next(draws))
+def test_randomizing_the_tops_changes_the_model_only(qapp):
     tab = FramedArtTab()
     asked = []
-    tab.generate_requested.connect(lambda part, params: asked.append(params))
-    assert not tab.tops_button.isEnabled()                       # flat: nothing is drawn
-    tab.form.set_value("top_shape", "Follow map")
-    assert not tab.tops_button.isEnabled()
+    tab.generate_requested.connect(asked.append)
     tab.form.set_value("top_shape", "Faceted")
     place(tab, cells="8")
-    cells, contour = tab.view.cells(), tab.view.beziers()
-    assert tab.tops_button.isEnabled() and tab.form.params()["top_seed"] == 6
-    tab.tops_button.click()                                      # a draw of the same number is drawn again
-    assert tab.form.params()["top_seed"] == 55
+    cells, contour, seed = tab.view.cells(), tab.view.beziers(), tab.form.params()["top_seed"]
+    randomize(tab, "top_seed")
+    assert tab.form.params()["top_seed"] != seed
     assert tab.view.cells() == cells and tab.view.beziers() == contour
-    tab.model_button.click()
-    assert asked[-1]["top_seed"] == 55 and "top_seed" not in settings.load_form("framed_art")
-    tab.reset_button.click()
-    tab.form.set_value("top_shape", "Faceted")
-    assert tab.form.params()["top_seed"] == 55
-    again = FramedArtTab()
-    assert again.form.params()["top_seed"] == 9
+    tab.generate_button.click()
+    assert asked[-1]["top_seed"] == tab.form.params()["top_seed"]
 
 
 @pytest.mark.parametrize("shape, name", [("Dish", "top_rim"), ("Tube cluster", "top_cup_size")])
-def test_dish_and_tube_cluster_draw_new_tops_and_check_their_own_settings(qapp, shape, name):
+def test_dish_and_tube_cluster_randomize_tops_and_check_their_own_settings(qapp, shape, name):
     tab = FramedArtTab()
     asked = []
-    tab.generate_requested.connect(lambda part, params: asked.append((part, params)))
+    tab.generate_requested.connect(asked.append)
     tab.form.set_value("top_shape", shape)
-    assert tab.tops_button.isEnabled()
     seed = tab.form.params()["top_seed"]
-    tab.tops_button.click()
+    randomize(tab, "top_seed")
     assert tab.form.params()["top_seed"] != seed
     tab.form.set_value(name, "0.1")
-    assert not tab.model_button.isEnabled() and tab.form.field_error(name)
+    assert not tab.generate_button.isEnabled() and tab.form.field_error(name)
     tab.form.set_value(name, "5")
-    tab.model_button.click()
-    part, params = asked[-1]
+    tab.generate_button.click()
+    params, part = asked[-1], get_part("framed_art_model")
     assert params["top_shape"] == shape.lower() and params[name] == 5
     assert part.output_names(params)[0].endswith("-%d.step" % params["top_seed"])
 
 
-def test_new_curves_is_for_curving_and_its_seed_behaves_like_the_others(qapp):
+def test_a_randomized_curve_seed_goes_into_the_model(qapp):
     tab = FramedArtTab()
     asked = []
-    tab.generate_requested.connect(lambda part, params: asked.append((part, params)))
-    assert not tab.curves_button.isEnabled()                      # off: nothing is drawn
+    tab.generate_requested.connect(asked.append)
     tab.form.set_value("curving", "On")
-    assert tab.curves_button.isEnabled()
     seed = tab.form.params()["curve_seed"]
-    tab.curves_button.click()
+    randomize(tab, "curve_seed")
     drawn = tab.form.params()["curve_seed"]
-    assert drawn != seed and "curve_seed" not in settings.load_form("framed_art")
+    assert drawn != seed
     tab.reset_button.click()
     tab.form.set_value("curving", "On")
     assert tab.form.params()["curve_seed"] == drawn
-    tab.model_button.click()
-    part, params = asked[-1]
+    tab.generate_button.click()
+    params, part = asked[-1], get_part("framed_art_model")
     assert part.output_names(params)[0].endswith("-%d.step" % drawn)
-    tab.form.set_value("curve_amount", "90")
-    assert not tab.model_button.isEnabled() and not tab.curves_button.isEnabled()
+
+
+def saved_model(tmp_path, qapp, fields):
+    """The window after "Generate" made and saved the 3D model of a paving of these fields."""
+    window = MainWindow(JobService(Cache(tmp_path / "cache")), ask_outputs=lambda parent, p: (MODEL,),
+                        choose_folder=lambda parent, start: tmp_path)
+    window.last_save_dir = tmp_path
+    tab = window.framed_art_tab
+    for name, text in fields:
+        tab.form.set_value(name, text)
+    tab.paving_button.click()
+    tab.generate_button.click()
+    for _ in range(30000):
+        qapp.processEvents()
+        if window.last_batch is not None and not window._busy:
+            break
+        time.sleep(0.01)
+    return window
 
 
 def test_after_saving_a_curved_model_the_window_says_how_many_curved_less(tmp_path, qapp):
-    window = MainWindow(JobService(Cache(tmp_path / "cache")))
+    window = saved_model(tmp_path, qapp, (("curving", "On"), ("curve_amount", "60"), ("cells", "6"), ("height_min", "4"),
+                                          ("height_max", "6")))
     try:
-        window.last_save_dir = tmp_path
-        window._choose = lambda parent, start, is_folder: start
-        tab = window.framed_art_tab
-        for name, text in (("curving", "On"), ("curve_amount", "60"), ("cells", "6"), ("height_min", "4"), ("height_max", "6")):
-            tab.form.set_value(name, text)
-        tab.paving_button.click()
-        tab.model_button.click()
-        for _ in range(30000):
-            qapp.processEvents()
-            if window.last_result is not None and not window._busy:
-                break
-            time.sleep(0.01)
         assert list(tmp_path.glob("*.step"))
         said = window.statusBar().currentMessage()
         assert said.startswith("Saved ") and "Curves: " in said and "curved less" in said, said
@@ -708,26 +706,15 @@ def test_a_bad_tops_seed_blocks_only_a_shape_that_uses_it(qapp):
     tab = FramedArtTab()
     tab.form.set_value("top_shape", "Oblique")
     tab.form.set_value("top_seed", "abc")
-    assert not tab.model_button.isEnabled() and tab.tops_button.isEnabled() is False
+    assert not tab.generate_button.isEnabled()
     tab.form.set_value("top_shape", "Flat")
-    assert tab.model_button.isEnabled()
+    assert tab.generate_button.isEnabled()
 
 
 def test_after_saving_the_window_says_how_many_elements_were_reduced(tmp_path, qapp):
-    window = MainWindow(JobService(Cache(tmp_path / "cache")))
+    window = saved_model(tmp_path, qapp, (("top_shape", "Beveled"), ("top_bevel", "5"), ("cells", "8"), ("height_min", "2"),
+                                          ("height_max", "6")))
     try:
-        window.last_save_dir = tmp_path
-        window._choose = lambda parent, start, is_folder: start
-        tab = window.framed_art_tab
-        for name, text in (("top_shape", "Beveled"), ("top_bevel", "5"), ("cells", "8"), ("height_min", "2"), ("height_max", "6")):
-            tab.form.set_value(name, text)
-        tab.paving_button.click()
-        tab.model_button.click()
-        for _ in range(30000):
-            qapp.processEvents()
-            if window.last_result is not None and not window._busy:
-                break
-            time.sleep(0.01)
         assert list(tmp_path.glob("*.step"))
         said = window.statusBar().currentMessage()
         assert said.startswith("Saved ") and "Tops: " in said and "reduced" in said, said

@@ -1,9 +1,14 @@
 """Main window of the Art Frame Generator app: tabs, status bar with the cache size and a clear action, and a log dock.
 
 A thin layer over the core: it gets a JobService (and through it the Cache) and knows nothing about parts or forms; the
-tabs emit generate_requested. Worker threads write to the log through the log_requested signal.
+tab emits generate_requested(params). Worker threads write to the log through the log_requested signal.
+
+Generating: the dialog says what is wanted (app.generate_dialog), then the folder, once, and whether files there may be
+replaced. The color match file is written first, then the parts run one after the other (app.outputs); when all are done their
+files are saved together, so a failure or Cancel saves nothing. "Save again" saves that last set into a folder asked anew.
 """
-import re
+import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import Callable
@@ -16,13 +21,16 @@ from app.framed_art_tab import FramedArtTab
 from app.about import APP_NAME, show_about
 from app.job_controller import JobController
 from app.theme import STYLESHEET, app_icon
+from app.generate_dialog import ask_outputs
+from app.outputs import plan
 from app.wait_cursor import WaitCursor
-from app.save_flow import choose_destination, confirm_overwrite, report_save_error, run_save
+from app.save_flow import choose_folder, confirm_overwrite, report_save_error
 from app.settings import data_dir, last_dir, remember_dir
 from core.cache import CacheError
+from core.colors import decode_filaments
 from core.catalogue import Part
 from core.filament_match import DATABASE_NAME, DatabaseError, load_database, match, write_extract
-from core.jobs import JobResult, JobService
+from core.jobs import JobResult, JobService, SaveError, save_files
 from core.curves import note_of as curves_note
 from core.shaping import note_of as shapes_note
 from core.tops import note_of as tops_note
@@ -53,45 +61,52 @@ def _show_failure(parent: QWidget, error: str, details: str) -> None:
     box.exec()
 
 
-def _choose_match_file(parent: QWidget | None, start: Path) -> Path | None:
-    name, _ = QFileDialog.getSaveFileName(parent, "Save the filament list", str(start), "Excel files (*.xlsx);;All files (*)")
-    return Path(name) if name else None
-
-
-def match_file_name(swatch: str, finish: str) -> str:
-    """The suggested name; what a file name cannot hold becomes a space."""
-    return " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", "Match %s %s" % (swatch, finish)).split()) + ".xlsx"
-
-
 # module-level defaults: the constructor arguments of the same names shadow the imported functions inside __init__
-_choose_destination, _confirm_overwrite, _report_save_error = choose_destination, confirm_overwrite, report_save_error
+_ask_outputs, _choose_folder = ask_outputs, choose_folder
+_confirm_overwrite, _report_save_error = confirm_overwrite, report_save_error
+
+
+class _Batch:
+    """One press of "Generate" while it runs."""
+
+    def __init__(self, params, parts, keep, folder: Path, allowed):
+        self.params, self.parts, self.keep, self.folder = params, list(parts), keep, folder
+        self.allowed = set(allowed)                      # the files the user agreed to replace
+        self.staging = Path(tempfile.mkdtemp(prefix="artframe_"))
+        self.files: list[Path] = []                      # what will be saved
+        self.results: list[JobResult] = []
+        self.cancelled = False
+
+    def cleanup(self) -> None:
+        for result in self.results:
+            result.cleanup()                             # the temp folder of a result that is not cached
+        shutil.rmtree(self.staging, ignore_errors=True)
 
 
 class MainWindow(QMainWindow):
     log_requested = Signal(str)
-    result_ready = Signal(object, object)       # Part, JobResult: only for successful jobs
 
     def __init__(self, service: JobService, *, confirm_clear: Callable[[QWidget, str], bool] | None = None,
                  report_failure: Callable[[QWidget, str, str], None] | None = None,
-                 choose_destination: Callable | None = None, confirm_overwrite: Callable | None = None,
-                 report_save_error: Callable | None = None, choose_match: Callable | None = None):
+                 ask_outputs: Callable | None = None, choose_folder: Callable | None = None,
+                 confirm_overwrite: Callable | None = None, report_save_error: Callable | None = None):
         super().__init__()
-        self._choose_match = choose_match or _choose_match_file
         self.service = service
         self._confirm_clear = confirm_clear or _ask_clear
         self._report_failure = report_failure or _show_failure
-        self._choose = choose_destination or _choose_destination
+        self._ask_outputs = ask_outputs or _ask_outputs
+        self._choose_folder = choose_folder or _choose_folder
         self._confirm_overwrite = confirm_overwrite or _confirm_overwrite
         self._report_save_error = report_save_error or _report_save_error
-        self.last_part: Part | None = None
-        self.last_result: JobResult | None = None
+        self.last_batch: _Batch | None = None            # the files of the last complete generation, for "Save again"
+        self._batch: _Batch | None = None                # the one that is running
         self._busy = False
         self._wait_cursor = WaitCursor()
         self._job_start = 0.0
         self._job_label = ""
         self._pieces_done = 0
         self.setWindowTitle("Art Frame Generator")
-        self.setMinimumSize(930, 640)           # the two rows of draw buttons, beside and under the form
+        self.setMinimumSize(930, 640)           # the form beside the view
         self.setStyleSheet(STYLESHEET)
         self.setWindowIcon(app_icon())
 
@@ -145,14 +160,12 @@ class MainWindow(QMainWindow):
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
-        self.framed_art_tab.generate_requested.connect(self.start_job)
-        self.framed_art_tab.match_requested.connect(self.match_filaments)
-        self.cancel_button.clicked.connect(self.controller.cancel)
+        self.framed_art_tab.generate_requested.connect(self.generate)
+        self.cancel_button.clicked.connect(self.cancel)
         self.controller.job_started.connect(self._on_job_started)
         self.controller.job_line.connect(self.append_log)
         self.controller.job_line.connect(self._count_pieces)
         self.controller.job_finished.connect(self._on_job_finished)
-        self.result_ready.connect(self._on_result_ready)
 
     def show_about(self) -> None:
         show_about(self)
@@ -198,46 +211,98 @@ class MainWindow(QMainWindow):
         self.refresh_cache_info()
         return True
 
-    # ---- jobs ----
-    def start_job(self, part: Part, params) -> bool:
-        if self.controller.is_running():
+    # ---- generating ----
+    def generate(self, params) -> bool:
+        """Ask what and where, then make it; False when nothing was started."""
+        if self._batch is not None or self.controller.is_running():
             return False
-        self.append_log("Generating %s with %s" % (part.label, dict(params)))
-        return self.controller.start(part, params)
+        chosen = self._ask_outputs(self, params)
+        if not chosen:
+            return False
+        parts, keep, match_name = plan(params, chosen)
+        names = [name for part in parts for name in keep[part.key]] + ([match_name] if match_name else [])
+        if not names:
+            return False
+        folder = self._choose_folder(self, self.last_save_dir)
+        if folder is None:
+            self.show_status("Cancelled, nothing generated")
+            return False
+        folder = Path(folder)
+        existing = [folder / name for name in names if (folder / name).exists()]
+        if existing and not self._confirm_overwrite(self, existing):
+            self.show_status("Nothing generated: the existing files stay")
+            return False
+        self.last_save_dir = folder
+        batch = _Batch(params, parts, keep, folder, existing)
+        if match_name and not self._write_match(batch, match_name):
+            batch.cleanup()
+            return False
+        self._batch = batch
+        self._next_job()
+        return True
 
-    # ---- filaments ----
-    def match_filaments(self, swatch: str, finish: str, wanted) -> Path | None:
-        """Write the Excel list of the filaments near the colors of a swatch, where the user says; None when nothing was written."""
+    def _write_match(self, batch: _Batch, name: str) -> bool:
+        """The Excel list of the filaments near the colors of the swatch, into the staging folder."""
         try:
             database = load_database(STANDARD_DATABASE, data_dir() / DATABASE_NAME)
-        except DatabaseError as e:
+            result = match(database.entries, decode_filaments(batch.params["swatch_filaments"]))
+            write_extract(batch.staging / name, result)
+        except (DatabaseError, OSError) as e:
             self.show_status("Filaments not matched: %s" % e)
             self.append_log("Filaments not matched: %s" % e)
             self._report_save_error(self, str(e))
-            return None
-        result = match(database.entries, wanted)
-        start = Path(self.last_save_dir) / match_file_name(swatch, finish)
-        while True:
-            target = self._choose_match(self, start)
-            if target is None:
-                self.show_status("Filament list cancelled, nothing written")
-                return None
-            try:
-                write_extract(Path(target), result)
-                break
-            except OSError as e:
-                message = "Cannot write %s: %s. If it is open, close it or give another name." % (target, e.strerror or e)
-                self.append_log(message)
-                self._report_save_error(self, message)
-                start = Path(target)
-        self.last_save_dir = Path(target).parent
-        text = "Saved %s. Colors without a close filament anywhere: %d of %d" % (target, len(result.uncovered), len(result.wanted))
+            return False
+        batch.files.append(batch.staging / name)
+        text = "Colors without a close filament anywhere: %d of %d" % (len(result.uncovered), len(result.wanted))
         if database.skipped:
             text += ". Rows of the workbook without a maker or a color: %d" % database.skipped
-        self.show_status(text)
         self.append_log("Matched with %s" % database.path)
         self.append_log(text)
-        return Path(target)
+        return True
+
+    def _next_job(self) -> None:
+        """Run the next part of the batch; with none left, save what was made."""
+        batch = self._batch
+        if batch.parts:
+            part = batch.parts.pop(0)
+            self.append_log("Generating %s with %s" % (part.label, dict(batch.params)))
+            self.controller.start(part, batch.params)
+            return
+        self._batch = None
+        self._set_busy(False)
+        if self.last_batch is not None:
+            self.last_batch.cleanup()
+        self.last_batch = batch
+        self._update_save_button()
+        self._save(batch, batch.folder, batch.allowed)
+
+    def cancel(self) -> None:
+        if self._batch is not None:
+            self._batch.cancelled = True
+        self.controller.cancel()
+
+    def _save(self, batch: _Batch, folder: Path, allowed: set) -> list[Path] | None:
+        """Copy the files of the batch into folder; files not in `allowed` are replaced only after asking."""
+        try:
+            appeared = [folder / f.name for f in batch.files if (folder / f.name).is_file() and folder / f.name not in allowed]
+            if appeared and not self._confirm_overwrite(self, appeared):
+                self.show_status("Nothing saved: the existing files stay. Save again chooses another folder")
+                return None
+            written = save_files(batch.files, folder, overwrite=True)
+        except SaveError as e:
+            self.show_status("Save failed: %s" % e)
+            self.append_log("Save failed: %s" % e)
+            self._report_save_error(self, str(e))
+            return None
+        self.last_save_dir = folder
+        self.show_status("Saved %s" % written[0] if len(written) == 1 else "Saved %d files in %s" % (len(written), folder))
+        for path in written:
+            self.append_log("Saved %s" % path)
+        log = "".join(r.run.log for r in batch.results if r.run and r.entry.type == "framed_art_model")
+        for note in filter(None, (tops_note(log), curves_note(log), shapes_note(log))):          # what could not be done as asked
+            self.show_status("%s. %s" % (self.statusBar().currentMessage(), note))
+            self.append_log(note)
+        return written
 
     @property
     def last_save_dir(self) -> Path:
@@ -257,38 +322,18 @@ class MainWindow(QMainWindow):
         self._update_save_button()
 
     def _update_save_button(self) -> None:
-        self.save_button.setEnabled(self.last_result is not None and not self._busy)
-        if self.last_part is not None:
-            self.save_button.setToolTip("Save %s again" % self.last_part.label)
+        self.save_button.setEnabled(self.last_batch is not None and not self._busy)
+        if self.last_batch is not None:
+            self.save_button.setToolTip("Save again: %s" % ", ".join(f.name for f in self.last_batch.files))
 
     def save_last(self) -> list[Path] | None:
-        if self.last_result is None or self.last_result.entry is None:
+        if self.last_batch is None:
             return None
-        errors = []
-
-        def report(parent, message):
-            errors.append(message)
-            self._report_save_error(parent, message)
-
-        written = run_save(self.last_result.entry, self.last_save_dir, parent=self, choose=self._choose,
-                           confirm=self._confirm_overwrite, report=report)
-        if not written:
-            self.append_log("Save failed: %s" % errors[0] if errors else "Save cancelled")
+        folder = self._choose_folder(self, self.last_save_dir)
+        if folder is None:
+            self.append_log("Save cancelled")
             return None
-        first = written[0]
-        main = self.last_result.entry.outputs[0]
-        self.last_save_dir = first.parent.parent if main.is_dir() else first.parent
-        self.show_status("Saved %d files in %s" % (len(written), first.parent) if main.is_dir() and len(written) > 1 else "Saved %s" % first)
-        for path in written:
-            self.append_log("Saved %s" % path)
-        log = self.last_result.run.log if self.last_result.run else ""
-        for note in filter(None, (tops_note(log), curves_note(log), shapes_note(log))):          # what could not be done as asked
-            self.show_status("%s. %s" % (self.statusBar().currentMessage(), note))
-            self.append_log(note)
-        return written
-
-    def _on_result_ready(self, part: Part, result: JobResult) -> None:
-        self.save_last()
+        return self._save(self.last_batch, Path(folder), set())
 
     def _on_job_started(self, label: str) -> None:
         self._job_label, self._job_start, self._pieces_done = label, time.monotonic(), 0
@@ -308,9 +353,11 @@ class MainWindow(QMainWindow):
 
     def _on_job_finished(self, part: Part, result: JobResult) -> None:
         self._timer.stop()
-        self._set_busy(False)
         self.refresh_cache_info()
-        label = part.label
+        batch, label = self._batch, part.label
+        if batch is None:                                   # the window is closing
+            result.cleanup()
+            return
         if result.ok:
             text = "%s: from cache" % label if result.from_cache else "%s: done in %.1f s" % (label, result.elapsed)
             if result.warning:
@@ -318,28 +365,36 @@ class MainWindow(QMainWindow):
                 self.append_log("warning: %s" % result.warning)
             self.show_status(text)
             self.append_log(text)
-            if self.last_result is not None:
-                self.last_result.cleanup()
-            self.last_part, self.last_result = part, result
-            self._update_save_button()
-            self.result_ready.emit(part, result)
-        elif result.status == "cancelled":
-            self.show_status("Cancelled")
+            batch.results.append(result)
+            made = {p.name: p for p in result.entry.outputs}
+            batch.files += [made[name] for name in batch.keep[part.key]]
+            if not batch.cancelled:
+                self._next_job()
+                return
+        self._batch = None
+        self._set_busy(False)
+        if result.ok or result.status == "cancelled":
+            self.show_status("Cancelled, nothing saved")
             self.append_log("%s: cancelled" % label)
         else:
+            result.cleanup()
             details = result.tail(20)
             self.show_status("%s failed: %s" % (label, result.error))
             self.append_log("%s failed: %s" % (label, result.error))
             if details:
                 self.append_log(details)
             self._report_failure(self, result.error, details)
+        batch.cleanup()
 
     def closeEvent(self, event) -> None:
         self.framed_art_tab.shutdown()
+        batch, self._batch = self._batch, None
         if self.controller.is_running():
             self.controller.cancel()
             self.controller.wait(30)
-        if self.last_result is not None:
-            self.last_result.cleanup()          # the temp folder of a result that is not cached
+        for held in (batch, self.last_batch):
+            if held is not None:
+                held.cleanup()
+        self.last_batch = None
         self._wait_cursor.set(False)
         super().closeEvent(event)

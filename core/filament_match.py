@@ -13,7 +13,7 @@ from urllib.parse import quote
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
-from core.colors import difference, ink
+from core.colors import difference, ink, letter
 
 DATABASE_NAME = "filament_database.xlsx"
 SHEET = "PLA Colour Entries"
@@ -333,7 +333,7 @@ def _filament(entry: Entry) -> str:
 def _summary(result: Match) -> tuple:
     """(rows, column widths, columns that stay)."""
     head = [_Cell("Manufacturer", head=True), _Cell("Colors covered (of %d)" % len(result.wanted), head=True)]
-    head += [_Cell("%s\n%s" % (f.name, f.color), f.color, head=True) for f in result.wanted]
+    head += [_Cell("%s: %s\n%s" % (letter(i), f.name, f.color), f.color, head=True) for i, f in enumerate(result.wanted)]
     table = [head]
     for maker in result.makers:
         line = [_Cell(maker.name), _Cell(maker.covered)]
@@ -352,7 +352,7 @@ def _matches(result: Match) -> tuple:
                 "Value from")
     table = [[_Cell(h, head=True) for h in headings]]
     for i, color in enumerate(result.wanted):
-        wanted = _Cell("%s %s" % (color.name, color.color), color.color)
+        wanted = _Cell("%s: %s %s" % (letter(i), color.name, color.color), color.color)
         for maker in result.makers:
             for choice in maker.choices[i]:
                 e, link = choice.entry, _link(choice.entry.url)

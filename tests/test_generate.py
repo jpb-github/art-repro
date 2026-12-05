@@ -1,0 +1,243 @@
+"""The button "Generate": its dialog, what a choice of outputs runs, and how the files are saved."""
+import os
+import time
+import zipfile
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6")
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from app import settings  # noqa: E402
+from app.framed_art_tab import FramedArtTab  # noqa: E402
+from app.generate_dialog import GenerateDialog  # noqa: E402
+from app.main_window import MainWindow  # noqa: E402
+from app.outputs import LIST, MATCH, MODEL, SVG, match_file_name, plan  # noqa: E402
+from core import filament_match as fm  # noqa: E402
+from core.cache import Cache  # noqa: E402
+from core.jobs import JobService, SaveConflict, SaveError, save_files  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+def params(**fields):
+    tab = FramedArtTab()
+    for name, value in {"cells": "8", **fields}.items():
+        tab.form.set_value(name, value)
+    return tab.form.params()
+
+
+# ---- the dialog ----
+
+def test_the_dialog_lists_the_outputs_and_the_later_ones_are_disabled(qapp):
+    dialog = GenerateDialog(params(colors="On"))
+    assert [c.text() for c in dialog.boxes.values()] == ["2D map (SVG)", "Element list with colors (CSV)",
+                                                        "Color match file (Excel)", "Full 3D model (STEP)"]
+    assert [c.text() for c in dialog.later] == ["Fabrication files (later)", "Wiring diagram (later)", "Embedded code (later)"]
+    assert not any(c.isEnabled() or c.isChecked() for c in dialog.later)
+    assert dialog.chosen() == (SVG, MODEL) and dialog.generate_button.isEnabled() and not dialog.note.isVisibleTo(dialog)
+    for box in dialog.boxes.values():
+        box.setChecked(False)
+    assert dialog.chosen() == () and not dialog.generate_button.isEnabled()
+
+
+def test_the_choice_is_remembered_and_cancel_forgets_it(qapp):
+    p = params(colors="On")
+    dialog = GenerateDialog(p)
+    dialog.boxes[LIST].setChecked(True)
+    dialog.boxes[MODEL].setChecked(False)
+    dialog.accept()
+    other = GenerateDialog(p)
+    assert other.chosen() == (SVG, LIST)
+    other.boxes[SVG].setChecked(False)
+    other.reject()
+    assert GenerateDialog(p).chosen() == (SVG, LIST)
+
+
+def test_without_colors_their_outputs_are_disabled_and_their_choice_kept(qapp):
+    colored = GenerateDialog(params(colors="On"))
+    colored.boxes[MATCH].setChecked(True)
+    colored.accept()
+    plain = GenerateDialog(params(colors="Off"))
+    assert not plain.boxes[LIST].isEnabled() and not plain.boxes[MATCH].isEnabled() and plain.chosen() == (SVG, MODEL)
+    assert "Switch colors on" in plain.note.text() and plain.note.isVisibleTo(plain)
+    plain.accept()
+    assert GenerateDialog(params(colors="On")).chosen() == (SVG, MATCH, MODEL)
+
+
+# ---- what runs ----
+
+@pytest.mark.parametrize("chosen, parts, files", [
+    ((SVG,), ["front"], ["svg"]),
+    ((MODEL,), ["model"], ["step"]),
+    ((LIST,), ["front"], ["front csv"]),
+    ((SVG, LIST, MODEL), ["front", "model"], ["svg", "front csv", "step"]),
+    ((LIST, MODEL), ["model"], ["step", "model csv"]),
+    ((MATCH,), [], []),
+])
+def test_a_choice_runs_the_parts_it_needs_and_keeps_one_list(qapp, chosen, parts, files):
+    p = params(colors="On")
+    run, keep, match = plan(p, chosen)
+    assert [r.key.rsplit("_", 1)[1] for r in run] == parts
+    names = [n for r in run for n in keep[r.key]]
+    kinds = [("front " if " front " in n else "model ") + "csv" if n.endswith(".csv") else n.rsplit(".", 1)[1] for n in names]
+    assert kinds == files
+    assert match == (match_file_name(p["swatch"], "matte") if MATCH in chosen else "")
+
+
+def test_without_colors_nothing_that_needs_them_is_planned(qapp):
+    run, keep, match = plan(params(colors="Off"), (LIST, MATCH))
+    assert run == () and keep == {} and match == ""
+
+
+def test_file_names_hold_no_forbidden_characters():
+    assert match_file_name('Blue / "teal": 2?', "normal") == "Match Blue teal 2 normal.xlsx"
+
+
+# ---- saving a set ----
+
+def test_a_set_of_files_is_saved_whole_or_not_at_all(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    a, b = source / "a.txt", source / "b.txt"
+    a.write_text("A")
+    b.write_text("B")
+    assert [p.read_text() for p in save_files((a, b), tmp_path / "out")] == ["A", "B"]
+    (tmp_path / "out" / "b.txt").write_text("old")
+    with pytest.raises(SaveConflict):
+        save_files((a, b), tmp_path / "out")
+    assert (tmp_path / "out" / "b.txt").read_text() == "old"
+    save_files((a, b), tmp_path / "out", overwrite=True)
+    assert (tmp_path / "out" / "b.txt").read_text() == "B"
+    with pytest.raises(SaveError):
+        save_files((a, source / "gone.txt"), tmp_path / "new")
+    assert not (tmp_path / "new").exists()
+
+
+# ---- the window ----
+
+class Asked:
+    """Stands for the dialogs: the outputs wanted, the folder, the answer to "replace?"; keeps what was asked."""
+
+    def __init__(self, folder, *outputs, replace=True):
+        self.folder, self.outputs, self.replace = folder, outputs, replace
+        self.folders, self.replaced, self.errors, self.failures = 0, [], [], []
+
+    def window(self, tmp_path):
+        return MainWindow(JobService(Cache(tmp_path / "cache")), ask_outputs=lambda parent, p: self.outputs or None,
+                          choose_folder=self.choose, confirm_overwrite=self.confirm,
+                          report_save_error=lambda parent, m: self.errors.append(m),
+                          report_failure=lambda *a: self.failures.append(a))
+
+    def choose(self, _parent, _start):
+        self.folders += 1
+        return self.folder
+
+    def confirm(self, _parent, paths):
+        self.replaced.append(sorted(p.name for p in paths))
+        return self.replace
+
+
+def finish(qapp, window):
+    end = time.monotonic() + 180
+    while window._batch is not None and time.monotonic() < end:
+        qapp.processEvents()
+        time.sleep(0.02)
+    assert window._batch is None and not window._busy
+
+
+def names(folder):
+    return sorted(p.name.rsplit(" ", 1)[-1] if p.suffix == ".csv" else p.suffix for p in folder.iterdir())
+
+
+def test_one_folder_gets_every_chosen_file_and_save_again_repeats_them(qapp, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    asked = Asked(out, SVG, LIST, MATCH, MODEL)
+    w = asked.window(tmp_path)
+    try:
+        tab = w.framed_art_tab
+        tab.form.set_value("colors", "On")
+        tab.form.set_value("cells", "6")
+        tab.generate_button.click()
+        assert w._busy and not tab.generate_button.isEnabled()
+        finish(qapp, w)
+        assert not asked.errors and not asked.failures and asked.folders == 1 and asked.replaced == []
+        assert names(out) == [".step", ".svg", ".xlsx", "colors.csv"]
+        assert w.statusBar().currentMessage().startswith("Saved 4 files in ") and w.save_button.isEnabled()
+        with zipfile.ZipFile(next(out.glob("*.xlsx"))) as z:
+            assert "Polymaker" in z.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        again = tmp_path / "again"
+        asked.folder = again
+        w.save_button.click()
+        assert names(again) == names(out) and asked.folders == 2
+    finally:
+        w.close()
+    assert w.last_batch is None
+
+
+def test_cancelling_the_dialog_or_the_folder_generates_nothing(qapp, tmp_path):
+    for asked in (Asked(tmp_path), Asked(None, SVG)):
+        w = asked.window(tmp_path)
+        try:
+            w.framed_art_tab.generate_button.click()
+            assert w._batch is None and not w.controller.is_running() and not w.save_button.isEnabled()
+        finally:
+            w.close()
+    assert not list(tmp_path.glob("*.svg"))
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_replacing_files_is_asked_once_before_generating(qapp, tmp_path, replace):
+    out = tmp_path / "out"
+    out.mkdir()
+    asked = Asked(out, SVG, replace=replace)
+    w = asked.window(tmp_path)
+    try:
+        name = plan(w.framed_art_tab.form.params(), (SVG,))[1]["framed_art_front"][0]
+        (out / name).write_text("old")
+        w.framed_art_tab.generate_button.click()
+        finish(qapp, w)
+        assert asked.replaced == [[name]]
+        assert (out / name).read_text(encoding="utf-8").startswith("<?xml" if replace else "old")
+    finally:
+        w.close()
+
+
+@pytest.mark.parametrize("how", ["cancel", "failure"])
+def test_a_cancel_or_a_failure_saves_nothing(qapp, tmp_path, how):
+    out = tmp_path / "out"
+    out.mkdir()
+    asked = Asked(out, SVG, MODEL)
+    w = asked.window(tmp_path)
+    try:
+        if how == "failure":
+            w.service.generators_dir = tmp_path / "no generators"
+        w.framed_art_tab.generate_button.click()
+        if how == "cancel":
+            w.cancel_button.click()
+        finish(qapp, w)
+        assert list(out.iterdir()) == [] and w.last_batch is None and not w.save_button.isEnabled()
+        assert len(asked.failures) == (how == "failure")
+    finally:
+        w.close()
+
+
+def test_a_broken_workbook_of_the_settings_folder_is_reported_before_anything_runs(qapp, tmp_path):
+    own = settings.data_dir() / fm.DATABASE_NAME
+    own.parent.mkdir(parents=True, exist_ok=True)
+    own.write_text("not a workbook")
+    asked = Asked(tmp_path, SVG, MATCH)
+    w = asked.window(tmp_path)
+    try:
+        w.framed_art_tab.form.set_value("colors", "On")
+        w.framed_art_tab.generate_button.click()
+        assert w._batch is None and len(asked.errors) == 1 and str(own) in asked.errors[0] and not list(tmp_path.glob("*.svg"))
+    finally:
+        w.close()
+        own.unlink()

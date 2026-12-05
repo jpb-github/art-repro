@@ -59,27 +59,27 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def test_the_settings_the_button_and_the_seed_on_screen(qapp):
+def test_the_settings_the_randomize_button_and_the_seed_on_screen(qapp):
     from app import settings
     from app.framed_art_tab import FramedArtTab
 
     tab = FramedArtTab()
     tab.form.set_open("Transformation", True)
     shown = lambda: [t for t in ("Waist", "Top size %", "Waist variation") if tab.form.line_visible(t)]
-    assert shown() == [] and not tab.waists_button.isEnabled()
+    assert shown() == []
     tab.form.set_value("shaping", "On")
-    assert shown() == ["Waist", "Top size %", "Waist variation"] and tab.waists_button.isEnabled() and tab.form.is_valid()
+    assert shown() == ["Waist", "Top size %", "Waist variation"] and tab.form.is_valid()
     tab.form.set_value("waist_level", "0")
     before = tab.form.raw()["shape_seed"]
-    tab.waists_button.click()
+    tab.randomize_buttons["shape_seed"].click()
     seed = tab.form.raw()["shape_seed"]
-    assert seed != before and "shape_seed" not in settings.load_form("framed_art")
+    assert seed != before and settings.load_form("framed_art")["shape_seed"] == str(seed)
     assert settings.load_form("framed_art")["waist_level"] == "0"
     tab.reset_button.click()
     assert tab.form.raw()["shape_seed"] == seed and tab.form.params()["shaping"] == "off"
 
 
-def test_the_window_keeps_its_smallest_size_with_the_new_button(qapp, tmp_path):
+def test_the_window_keeps_its_smallest_size_with_the_randomize_buttons(qapp, tmp_path):
     from app.main_window import MainWindow
     from core.cache import Cache
     from core.jobs import JobService
@@ -90,15 +90,16 @@ def test_the_window_keeps_its_smallest_size_with_the_new_button(qapp, tmp_path):
     tab = next(window.tabs.widget(i) for i in range(window.tabs.count()) if window.tabs.tabText(i) == "Framed Art")
     window.tabs.setCurrentWidget(tab)
     tab.form.set_value("shaping", "On")
+    tab.form.set_open_sections(("Transformation",))
     window.resize(930, 640)
     window.show()
     for _ in range(30):
         qapp.processEvents()
     try:
         assert (window.width(), window.height()) == (930, 640)
-        buttons = (tab.tops_button, tab.curves_button, tab.waists_button, tab.colors_button)
-        assert all(b.width() >= b.sizeHint().width() for b in buttons)
-        assert all(a.geometry().right() < b.geometry().left() for a, b in zip(buttons, buttons[1:]))
+        button = tab.randomize_buttons["shape_seed"]
+        assert button.isVisible() and button.width() == 32
+        assert button.mapTo(tab.form, button.rect().topRight()).x() < tab.form_area.viewport().width()
     finally:
         window.close()
 
