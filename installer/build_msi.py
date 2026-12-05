@@ -1,7 +1,7 @@
 """Build the Art Frame Generator MSI.
 
 Usage: python installer/build_msi.py [--out installer/output] [--stage installer/stage] [--version X.Y.Z]
-Stages the files the installer ships (app, core, generators, seed files, the launcher, requirements, README, VERSION; no
+Stages the files the installer ships (app, core, generators, seed files, the launcher, requirements, README, LICENSE, VERSION; no
 tests, docs, STL, bytecode), then runs WiX (a dotnet tool) on installer/artframe.wxs and writes
 <out>/ArtFrameGenerator-<version>.msi. One-time tool setup:
   dotnet tool install --global wix --version 5.0.2
@@ -17,7 +17,7 @@ from typing import Sequence
 
 APP = Path(__file__).resolve().parent.parent
 TOP_FOLDERS = ("app", "core", "generators", "seed", "installer/launcher")
-TOP_FILES = ("requirements.txt", "bundle_manifest.json", "README.md", "VERSION")
+TOP_FILES = ("requirements.txt", "bundle_manifest.json", "README.md", "LICENSE", "VERSION")
 SKIP_DIRS = {"__pycache__"}
 SKIP_SUFFIXES = {".pyc", ".stl"}
 WIX_HINT = ("WiX was not found. Install it once with:\n  dotnet tool install --global wix --version 5.0.2\n"

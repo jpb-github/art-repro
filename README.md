@@ -1,22 +1,134 @@
 # Art Frame Generator
 
-Desktop app (PySide6) that generates framed wall art: a wooden frame, its backing and the elements to print. Split from the Cutsheet Generator; modelled on the Multiboard Generator (same layout, style sheet, tests, installer and way of working).
+**Design a piece of 3D-printable wall art in a few minutes.** Art Frame Generator is a Windows desktop app that creates a wooden frame filled with a unique, organic composition of coral-like elements. You choose the size, shapes, heights and colors; the app draws it and writes the files you need to build it.
 
-    py -3.14 -m venv .venv
-    .venv\Scripts\pip install -r requirements-dev.txt
-    .venv\Scripts\python -m app
-    .venv\Scripts\python -m pytest
+![A sample framed art: 20 six-segment rounded elements with dished tops, curved and shaped, in a light wood frame](docs/images/sample.jpg)
 
-## Framed Art
+*3D view of a sample model made with the app: 20 rounded elements with dished ends, curving and shaping, in the "Coral reef" colors.*
 
-- Framed Art: a wooden frame with mitred corners whose backing panel sits in a groove of the sides, leaving room behind it for electronics (the first step of the Coral wall art, `WORKLOG.md`). Size of the frame, border thickness and depth, backing, groove and rear space in the form; the front view is drawn live. The settings are in collapsible groups (Frame, Contour, Shapes, Height map, Element top shapes, Transformation, Colors); the groups left open are remembered, and a group opens by itself when one of its values becomes invalid. Generate opens a small dialog to choose the files: the 2D map (a black and white SVG at true size of the inside outline of the frame, without its sides, the contour and the numbered elements, each number followed by its color letter when colors are on; the same letter marks the color in the element list and the color match file), the element list with colors (CSV), the color match file (Excel) and the full 3D model (a STEP file, CadQuery); fabrication files, wiring diagram and embedded code are listed for later. The element list and the color match need colors. The checked boxes are remembered. One folder is chosen for all the files (replacing existing ones is asked once, before generating), the quick files are made first and everything is saved when all is ready; a failure or Cancel saves nothing, and Save again saves the last set again. On the backing, a random paving contour (a smooth closed spline without loops, with concave segments at high randomness: segments, coverage, randomness) with its own seed; every seed is shown, changes with the die button right of its field, is remembered between launches, typing an old one brings its draw back, and the file names carry it. Inside the contour, a paving of cells: a first cell near the middle and layers around it, each turned by the rotation; count, segments, randomness, smooth or geometric outline, and Fit: -1 for fitted cells with shared edges, 0 for loose cells pushed together without being deformed, more for the largest space in mm between them (each cell gets its own, drawn from 0 to that with the paving seed) (each slides on into free room, in the best of 8 orientations; gaps remain, about three quarters of the asked number are placed, and placing them takes several seconds, in the background). Cells are whole, kept when at least 80 % inside the contour. The paving has its own seed. The cells are placed only on Draw paving, with the seed of the form (the die changes the seed without placing them); a change that affects them hides them. Inside the contour, a height map: regions (curved cuts, radial, spiral, curved bands, rings, patches), levels from a min to a max height in steps (random, neighbours close, ordered), smoothed transitions, its own seed. Every cell is an element with a number (from top left to bottom right, written inside it on screen and in the SVG) and a height, the average of the map over it, not rounded to a level. "Height map | Element heights" chooses what the screen shows in grey (the SVG has no greys). The STEP holds the frame and the elements (not the contour): each element is a solid named after its number, extruded from the backing towards the front by its height (a flat face at height 0; it may stick out of the frame). Element top shapes (one for all elements, in the STEP only): flat, oblique cut at a random angle, faceted (random cuts through the top), rounded (a random dome, with a sharp or smoothed edge), funnel (down into the element, with a border of a given width, flat or rounded; nowhere thinner than 70 % of the asked width), beveled rim, follow the map (the top takes a percentage of the way to the height map, so at 100 % neighbours flow into each other and parts may stand above the element's height), dish (a smooth shallow hollow inside a flat rim), or tube cluster (irregular cups of about a chosen size sharing thin walls, like coral; walls nowhere thinner than 70 % of the asked width, at most 150 cups in an element). Only the chosen shape's settings are shown; the random ones have their own seed. An element too small for the shape gets a smaller one or stays flat, and the app says how many after saving. Transformation, Curving (off by default, in the STEP only): every element is bent round an arc from its unchanged base to its top, its top and cutouts bending with it. Curve is how far the end of the middle line goes sideways, in % of the height (1 to 60), Randomness spreads the amount and the direction (at 0 outwards from the middle of the paving); the curves have their own seed. The outside elements are curved first; one that would run into a neighbour or a side of the frame, or fold on itself, takes the nearest other direction, then less curve, else stays straight, and the app says how many after saving. Elements touch each other, so most are curved somewhat less than asked, wide low ones most. The STEP name then also carries the curve seed. With about 200 elements it adds about 30 to 60 s and 20 to 40 % to the file, and a quarter (default outline) to two thirds (geometric) of the elements stay straight. Transformation, Shaping (off by default, in the STEP only): every element is pinched into a waist and widened again to its top; its foot on the backing never changes. Waist level is in % of the element's height (0: it only grows to the top size; 100: it only narrows, to the waist width at the top), Narrow is how much narrower the waist is (5 to 60 %), Top size is the width at the top in % of the foot (50 to 180, never narrower than the waist), Randomness spreads all three; the waists have their own seed. The cross-section is scaled about the element's middle line, cutouts and walls included. With curving on, the curve is made first and the shape follows the curved middle line. A top is only widened as far as the element runs into no neighbour and no side of the frame, outside elements first, and a concave element may get less waist; the app says how many after saving. The elements of a fitted paving touch each other, so their tops barely widen (loose cells leave more room). The STEP name then also carries the shaping seed. With about 200 elements a shaped build takes from half a minute to a minute and a half (a little over 2 minutes with curving) and the file is about twice as large (30 to 50 MB). With about 200 elements a build takes from 15 s to a little over 2 minutes (the tube cluster, about 65 MB; the rounded funnel makes a file of over 100 MB). Both files are built from the values in the form, whether or not the cells are on screen, and their names carry the three seeds, the STEP also the tops seed. Colors (off by default): each element is printed in one filament. Choose how many colors (1 to 6), a vividness (any, muted, pastel, vivid, deep, earthy) and a shininess (matte, normal, silk, metallic), then a swatch from a long list made from the filament library: nature themes first (forest, coral reef, moss, deserts, mountains, flowers ...), then palettes after painters (Monet, Van Gogh, Klimt, Mondrian, Hokusai ...) and after periods (Ancient Egypt, Art Deco, Bauhaus, the seventies ...), then color harmonies. The list is not random, it holds what the filaments allow. The elements get the swatch's colors by a color map (solid regions on the contour, with its own seed), by their height, or by the amount of curving asked for them (light to dark or dark to light). A third view "Colors" shows it and the summary counts the elements per filament. The STEP elements then carry the colors, the element list "<name> colors.csv" (element, filament, color, finish) can be generated with them, and the names carry the swatch. `app/assets/filaments.csv` holds standard colors of no manufacturer, in every vividness and shininess (metallic is also glitter); a `filaments.csv` with lines `name,#RRGGBB,finish` in the settings folder (%APPDATA%\ArtFrameGenerator) replaces them, and lines that cannot be read are skipped and said. The color match file is an Excel list of real filaments near the chosen swatch, from a workbook of PLA colors of 25 manufacturers shipped with the app (`app/assets/filament_database.xlsx`; a file of that name in the settings folder replaces it): a sheet Summary with the nearest filament of every manufacturer for each color, the manufacturers covering the most colors first, and a sheet Matches with up to three per color and manufacturer, their color, link and the origin of the color value. Only filaments of the swatch's shininess are listed (metallic includes glitter), discontinued ones are left out, and nearness is very close, close or approximate; farther ones are not listed. The colors are mostly community data, so check a filament before buying it. Frame color: white, black, light wood (default) or dark wood, with or without element colors; it shows in every view and goes into the STEP and the file names. With colors on, the Backing color list right under it offers six paints that follow the chosen swatch: white, black, and a light and a dark tone of its main hue (harmony) and of the opposite hue (contrast), each with its hex code; a swatch of whites, greys and blacks gets warm and cool tones. The choice keeps its place when the swatch changes; it shows in the Colors view and goes into the STEP, the file names and `colors.csv`. Lines turn pale on dark surfaces. The framed art is not cached.
+## What it does
 
-## Files
+- **Builds the frame:** four mitred wooden sides and a backing panel set in a groove, with room behind for lights or electronics.
+- **Composes the artwork:** a random flowing contour, filled with a paving of cells that become the elements to print.
+- **Sculpts the elements:** a height map sets how far each one stands out. Tops can be flat, cut, faceted, domed, funnels, bevelled, dished or clusters of tubes. Elements can also be curved, and pinched into a waist.
+- **Colors them with real filaments:** themes inspired by nature, painters and periods, and a list of matching filaments from 25 manufacturers.
+- **Writes the files:** a true-size 2D map, a 3D model, an element list and a filament shopping list.
 
-- `core/` parameters, catalogue, runner, cache, jobs (parts: `framed_art_front`, `framed_art_model`); `app/` the GUI; `generators/` the generator scripts (`FramedArt`); `app/assets/filaments.csv` the standard colors, `app/assets/filament_database.xlsx` the real filaments (built by `tools/filament_workbook.py`).
-- `docs/superpowers/specs`, `plans`: design and task list.
-- After editing anything under `generators/` or `seed/`: `python tools/sync_generators.py --update-manifest`.
+Every random choice has a **seed number**. Note it down, or keep the generated file names, and you can get exactly the same design again.
 
-## Installer and releases
+## Install
 
-Per-user MSI (needs Python 3.11 to 3.14 from python.org; the libraries are downloaded at the first launch): `python installer/build_msi.py` (needs WiX 5, see the script header) writes `installer/output/ArtFrameGenerator-<VERSION>.msi`. The version is the `VERSION` file (three numbers); a release is a commit "version X.Y.Z" tagged `vX.Y.Z`.
+You need Windows and [Python](https://www.python.org/downloads/) 3.11 to 3.14 from python.org.
+
+1. Download the `.msi` installer from the [latest release](https://github.com/jpb-github/art-repro/releases/latest).
+2. Run it. It installs for your user account only.
+3. Start **Art Frame Generator** from the Start menu. The first launch downloads the libraries it needs, so be online and give it a few minutes.
+
+## Usage guide
+
+The window has the settings on the left, grouped in collapsible sections, and a live front view on the right. Lengths are in millimetres. A field in error is highlighted, and its section opens by itself.
+
+### 1. Set the frame
+
+In **Frame**, enter the outer width and height, the thickness and depth of the border, the backing and groove, and the space to leave behind the backing. Choose the frame color in **Colors**.
+
+### 2. Draw the contour
+
+In **Contour**, set how much of the opening the artwork covers and how irregular its outline is. Click the **die** next to the seed to try another shape. You can always type an old seed to get its shape back.
+
+### 3. Pave it with cells
+
+In **Shapes**, choose the approximate number of cells, their number of segments, their irregularity and a **smooth** or **geometric** outline. **Fit** decides how they sit together:
+
+| Fit | Result |
+|-----|--------|
+| `-1` | Cells share their edges, like a mosaic |
+| `0` | Separate cells pushed together until they touch |
+| more than `0` | Separate cells, with gaps of up to that many mm |
+
+Press **Draw paving** to place the cells. With separate cells this takes a few seconds, and about three quarters of the requested number fit.
+
+### 4. Give them height
+
+In **Height map**, choose the style of the regions, the lowest and highest height, the number of steps and how smooth the transitions are. Use **Height map** and **Element heights** above the view to compare the map with the result.
+
+### 5. Shape the elements
+
+- **Element top shapes:** pick the finish of the tops: flat, oblique, faceted, rounded, funnel, beveled, follow map, dish or tube cluster.
+- **Transformation, Curving:** bends each element along an arc.
+- **Transformation, Shaping:** adds a waist and widens or narrows the top.
+
+These show in the 3D model, not in the front view. The app avoids collisions: where there is not enough room, an element is curved or widened less than asked, and a message tells you how many. Separate cells (Fit `0` or more) leave more room than a mosaic.
+
+### 6. Choose the colors
+
+Switch **Colors** on, then choose the number of colors (1 to 6), a vividness, a shininess and a **swatch** from the list. Colors can follow regions, element height or amount of curving. Pick a **backing color** that harmonizes or contrasts with the swatch. The **Colors** view shows the result and counts the elements per color.
+
+### 7. Generate the files
+
+Press **Generate**, tick what you want and choose a folder.
+
+| File | Format | Use |
+|------|--------|-----|
+| 2D map | SVG, true size | Black and white drawing with numbered elements, to print and lay out on the backing |
+| Full 3D model | STEP | Frame, backing and every element, for CAD or your slicer |
+| Element list with colors | CSV | Which filament each element is printed in (needs colors on) |
+| Color match file | Excel | Real filaments close to your colors, by manufacturer (needs colors on) |
+
+The color letters on the map match those in the two lists. Large designs with complex tops can take a few minutes to build and produce files of 100 MB or more. **Cancel** stops the work without saving anything, and **Save again** saves the last result to another folder.
+
+### Recipe for the sample picture
+
+| Section | Settings |
+|---------|----------|
+| Frame | 300 x 240 mm, border 16, depth 45; light wood |
+| Contour | 8 segments, coverage 66, randomness 35, seed 482913 |
+| Shapes | 28 cells, 6 segments, randomness 30, smooth, fit 1.5, rotation 15, seed 11 |
+| Height map | radial, neighbours close, 18 to 48 mm, 6 steps, 7 regions, smoothness 70, seed 9 |
+| Tops | dish, depth 8, rim 1.4, seed 0 |
+| Curving | on, 28 %, randomness 45, seed 31 |
+| Shaping | on, waist level 45, narrowing 30, top size 135, randomness 30, seed 12 |
+| Colors | 4 colors, any vividness, matte, "Coral reef", color map with 7 curved bands, seed 5, backing "harmony light" |
+
+### Tips
+
+- Your settings and seeds are remembered between launches. **Reset to defaults** keeps the seeds.
+- To use your own filaments, put a `filaments.csv` file (lines of `name,#RRGGBB,finish`) in `%APPDATA%\ArtFrameGenerator`.
+- Filament colors come mostly from community data. Check a filament before buying it.
+- **View > Log** shows what the generator is doing.
+
+## For developers
+
+```powershell
+py -3.14 -m venv .venv
+```
+
+```powershell
+.venv\Scripts\pip install -r requirements-dev.txt
+```
+
+```powershell
+.venv\Scripts\python -m app
+```
+
+```powershell
+.venv\Scripts\python -m pytest
+```
+
+| Folder | Contents |
+|--------|----------|
+| `app/` | The interface (PySide6) |
+| `core/` | Rules, parameters, catalogue and runner (standard library only) |
+| `generators/` | The scripts that write the SVG and STEP files (CadQuery) |
+| `tools/` | Icon, filament data and the sample picture |
+| `docs/superpowers/` | Design specs and plans, with the detailed behaviour of each feature |
+
+- After editing anything under `generators/` or `seed/`, run `python tools/sync_generators.py --update-manifest`.
+- To redraw the sample picture: `.venv\Scripts\python tools/render_sample.py`.
+- To build the installer (needs WiX 5, see the script header): `python installer/build_msi.py`. The version comes from the `VERSION` file.
+
+## License
+
+Released under the [MIT License](LICENSE): use, change and share it freely, including commercially, as long as the copyright and license notice stay with it.
+
+The license covers this project's own code. The libraries it uses (such as PySide6, CadQuery and Open CASCADE) keep their own licenses. The filament data in `app/assets/filament_database.xlsx` comes from the [Open Filament Database](https://openfilamentdatabase.org), [SpoolmanDB](https://github.com/Donkie/SpoolmanDB) and other published sources named in the workbook; product and brand names belong to their owners.
