@@ -34,6 +34,8 @@ Backing and frame colors (spec `2026-12-04-backing-color-design.md`, plan `2026-
 
 Generate (spec `2026-12-05-generate-dialog-design.md`): one button; `app/generate_dialog.py` asks which outputs (choice remembered; three "later" ones disabled), `app/outputs.py` (no Qt) says which parts run and which files are kept (the element list is one file, only when checked), `main_window.py` asks the folder and the replacing first, writes the color match file, runs the parts one after the other and saves everything at the end (`core.jobs.save_files`, all or nothing). Tests `tests/test_generate.py`.
 
+Print files (spec `2026-12-05-print-opaque-design.md`, plan `2026-12-05-print-opaque-high-level-plan.md`): the form group "Fabrication" (`PRINT_KEYS`, beds in `core/printers.py`) and the part `framed_art_print` (`build_print.py`), whose one output is a folder: one STEP file per single-color plate and `plates.csv` (the slicer makes the meshes). It builds the elements again with `build_model.finished`, cuts the number into the foot of the solid (`f15_engrave.py`; the boolean fails on some bent ones: then the element is cut before bending and bent again) and arranges true footprints with numpy and FFT (`f16_plates.py`). `core.jobs.save_files` also saves such a folder, removing its old plates. Printing for inside lighting is not designed yet. Tests `tests/test_print_settings.py`, `test_engraving.py`, `test_plates.py` (about 1 minute), `test_print_files.py` (real runs, about 1.5 minutes).
+
 Infrastructure:
 
 - No part is cached now (all have `cached=False`); the cache, its menu and its status bar text are still there.

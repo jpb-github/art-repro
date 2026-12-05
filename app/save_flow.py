@@ -17,7 +17,7 @@ def choose_folder(parent: QWidget | None, start: Path) -> Path | None:
 
 
 def overwrite_text(paths: Sequence[Path]) -> str:
-    shown = [str(p) for p in paths[:MAX_LISTED]]
+    shown = ["%s (a folder: its old plates are removed)" % p if p.is_dir() else str(p) for p in paths[:MAX_LISTED]]
     text = "These files already exist and will be replaced:\n" + "\n".join(shown)
     if len(paths) > MAX_LISTED:
         text += "\nand %d more" % (len(paths) - MAX_LISTED)

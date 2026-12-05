@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import colors, curves, elements, frame_contour, frame_paving, frame_rules, height_map, shaping, tops
+from core import colors, curves, elements, frame_contour, frame_paving, frame_rules, height_map, printers, shaping, tops
 from core.elements import Element
 from core.frame_contour import Contour, ContourError
 from core.frame_paving import Paving, PavingError
@@ -152,6 +152,10 @@ COLOR_KEYS = ("frame_color", "backing_color", "colors", "color_count", "color_vi
               "color_by", "color_order", "color_style", "color_regions", "color_seed")
 
 
+# the parameters of printing the elements (core.printers); on the command line of the print files only
+PRINT_KEYS = ("print_method", "printer", "bed_width", "bed_depth")
+
+
 def paint_of(p: Mapping) -> dict | None:
     """What decides the color of every element (see colors.painted) and the paint of the backing, or None when nothing is colored
     from a swatch."""
@@ -286,6 +290,17 @@ def _color_params() -> tuple[Param, ...]:
                   short="Seed"))
 
 
+def _print_params() -> tuple[Param, ...]:
+    def side(name, label, short):
+        return Param(name, label, "length", "300mm", min=50, max=1000, help="size of the bed of the custom printer", row="Bed",
+                     short=short, when="printer=" + printers.CUSTOM)
+    return (Param("print_method", "Print method", "choice", printers.OPAQUE, choices=printers.METHODS,
+                  help="how the elements are printed; for inside lighting is to be designed"),
+            Param("printer", "Printer", "choice", printers.P1S, choices=(*printers.PRINTERS, printers.CUSTOM),
+                  help="decides the size of the plates of the print files"),
+            side("bed_width", "Bed width", "W"), side("bed_depth", "Bed depth", "D"))
+
+
 def _frame_params() -> tuple[Param, ...]:
     def length(name, label, default, lo, hi, help, row, short):
         return Param(name, label, "length", default, min=lo, max=hi, help=help, row=row, short=short)
@@ -336,12 +351,32 @@ def _frame_params() -> tuple[Param, ...]:
                   help="0: hard steps between regions; 100: transitions about as wide as a region", row="Blend", short="Smooth"),
             Param("map_seed", "Height seed", "int", 0, min=0, max=SEEDS - 1,
                   help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"),
-            *_top_params(), *_curve_params(), *_shaping_params(), *_color_params())
+            *_top_params(), *_curve_params(), *_shaping_params(), *_color_params(), *_print_params())
 
 
 # the groups of the form of the framed art
 FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
-                  ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS + SHAPING_KEYS), ("Colors", COLOR_KEYS))
+                  ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS + SHAPING_KEYS), ("Colors", COLOR_KEYS),
+                  ("Fabrication", PRINT_KEYS))
+
+
+_SCRIPTS = "FramedArt/skills/framed-art-generator/scripts/"
+
+
+def _options(p: Mapping, keys: tuple) -> tuple:
+    """The command line of a framed art script without its outputs; keys: what it takes besides the 2D view."""
+    opts = []
+    paint = paint_of(p)
+    if paint is not None:
+        opts.append("--paint=" + json.dumps(paint, separators=(",", ":")))
+    if p["frame_color"] != frame_rules.FRAME_DEFAULT:
+        opts.append("--frame-color=" + p["frame_color"])
+    for k in FRAME_LENGTHS:
+        opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
+    shaped = keys and p["shaping"] == "on"
+    for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys + (SHAPING_KEYS if shaped else ()):
+        opts += ["--" + k.replace("_", "-"), "%g" % p[k] if isinstance(p[k], float) else str(p[k])]
+    return tuple(opts)
 
 
 def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str], keys: tuple = ()) -> Part:
@@ -356,22 +391,32 @@ def _framed_art(key: str, label: str, script: str, name: Callable[[Mapping], str
         return (main, stem + " colors.csv") if painted else (main,)
 
     def args(p, o):
-        opts = []
-        paint = paint_of(p)
-        if paint is not None:
-            opts.append("--paint=" + json.dumps(paint, separators=(",", ":")))
-        if p["frame_color"] != frame_rules.FRAME_DEFAULT:
-            opts.append("--frame-color=" + p["frame_color"])
-        for k in FRAME_LENGTHS:
-            opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
-        shaped = keys and p["shaping"] == "on"
-        for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys + (SHAPING_KEYS if shaped else ()):
-            opts += ["--" + k.replace("_", "-"), "%g" % p[k] if isinstance(p[k], float) else str(p[k])]
-        return (*opts, "--out", _out(o, names(p)[0]))
+        return (*_options(p, keys), "--out", _out(o, names(p)[0]))
 
     return Part(key, label, "framed_art", "Wall art", _frame_params(),
-                "FramedArt/skills/framed-art-generator/scripts/" + script, cached=False, sections=FRAME_SECTIONS,
+                _SCRIPTS + script, cached=False, sections=FRAME_SECTIONS,
                 _names=names, _args=args, _check=_check_frame_art)
+
+
+def _print_part() -> Part:
+    """The print files for opaque printing: one folder."""
+    keys = TOP_KEYS + CURVE_KEYS
+
+    def names(p):
+        curved = "-%d" % p["curve_seed"] if p["curving"] == "on" else ""
+        shaped = "-%d" % p["shape_seed"] if p["shaping"] == "on" else ""
+        stem = "Framed Art print %s seed %s-%d%s%s %s" % (_size(p, "width", "height"), _draws(p), p["top_seed"], curved, shaped,
+                                                          printers.bed_of(p).short)
+        return (stem + (_color_suffix(p) if paint_of(p) is not None else ""),)
+
+    def args(p, o):
+        bed = printers.bed_of(p)
+        sizes = zip(("--bed-width", "--bed-depth", "--keep-width", "--keep-depth"),
+                    (bed.width, bed.depth, bed.keep_width, bed.keep_depth))
+        return (*_options(p, keys), *(text for flag, v in sizes for text in (flag, "%g" % v)), "--out", _out(o, names(p)[0]))
+
+    return Part("framed_art_print", "Framed Art print files", "framed_art", "Wall art", _frame_params(), _SCRIPTS + "build_print.py",
+                cached=False, sections=FRAME_SECTIONS, _names=names, _args=args, _check=_check_frame_art)
 
 
 def _size(p: Mapping, *keys: str) -> str:
@@ -390,7 +435,8 @@ PARTS: dict[str, Part] = {p.key: p for p in (
                 lambda p: "Framed Art %s seed %s-%d%s%s.step" % (_size(p, "width", "height", "depth"), _draws(p), p["top_seed"],
                                                                  "-%d" % p["curve_seed"] if p["curving"] == "on" else "",
                                                                  "-%d" % p["shape_seed"] if p["shaping"] == "on" else ""),
-                keys=TOP_KEYS + CURVE_KEYS))}
+                keys=TOP_KEYS + CURVE_KEYS),
+    _print_part())}
 
 
 def get_part(key: str) -> Part:

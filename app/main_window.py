@@ -32,6 +32,7 @@ from core.catalogue import Part
 from core.filament_match import DATABASE_NAME, DatabaseError, load_database, match, write_extract
 from core.jobs import JobResult, JobService, SaveError, save_files
 from core.curves import note_of as curves_note
+from core.printers import note_of as print_note
 from core.shaping import note_of as shapes_note
 from core.tops import note_of as tops_note
 
@@ -284,7 +285,7 @@ class MainWindow(QMainWindow):
     def _save(self, batch: _Batch, folder: Path, allowed: set) -> list[Path] | None:
         """Copy the files of the batch into folder; files not in `allowed` are replaced only after asking."""
         try:
-            appeared = [folder / f.name for f in batch.files if (folder / f.name).is_file() and folder / f.name not in allowed]
+            appeared = [folder / f.name for f in batch.files if (folder / f.name).exists() and folder / f.name not in allowed]
             if appeared and not self._confirm_overwrite(self, appeared):
                 self.show_status("Nothing saved: the existing files stay. Save again chooses another folder")
                 return None
@@ -298,8 +299,10 @@ class MainWindow(QMainWindow):
         self.show_status("Saved %s" % written[0] if len(written) == 1 else "Saved %d files in %s" % (len(written), folder))
         for path in written:
             self.append_log("Saved %s" % path)
-        log = "".join(r.run.log for r in batch.results if r.run and r.entry.type == "framed_art_model")
-        for note in filter(None, (tops_note(log), curves_note(log), shapes_note(log))):          # what could not be done as asked
+        logs = {r.entry.type: r.run.log for r in batch.results if r.run}
+        printed = logs.get("framed_art_print", "")
+        log = logs.get("framed_art_model", printed)                     # both build the same elements: said once
+        for note in filter(None, (tops_note(log), curves_note(log), shapes_note(log), print_note(printed))):    # not as asked
             self.show_status("%s. %s" % (self.statusBar().currentMessage(), note))
             self.append_log(note)
         return written

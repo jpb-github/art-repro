@@ -9,9 +9,9 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app.framed_art_tab import FramedArtTab  # noqa: E402
-from core.catalogue import COLOR_KEYS, CONTOUR_INTS, CURVE_KEYS, FRAME_LENGTHS, MAP_KEYS, PAVING, SHAPING_KEYS, TOP_KEYS, get_part  # noqa: E402
+from core.catalogue import COLOR_KEYS, CONTOUR_INTS, CURVE_KEYS, FRAME_LENGTHS, MAP_KEYS, PAVING, PRINT_KEYS, SHAPING_KEYS, TOP_KEYS, get_part  # noqa: E402
 
-TITLES = ["Frame", "Contour", "Shapes", "Height map", "Element top shapes", "Transformation", "Colors"]
+TITLES = ["Frame", "Contour", "Shapes", "Height map", "Element top shapes", "Transformation", "Colors", "Fabrication"]
 
 
 @pytest.fixture(scope="module")
@@ -27,6 +27,7 @@ def test_the_groups_hold_every_setting_once_and_in_order():
         names = dict(part.sections)
         assert (names["Frame"], names["Contour"], names["Shapes"], names["Height map"]) == (FRAME_LENGTHS, CONTOUR_INTS, PAVING, MAP_KEYS)
         assert names["Element top shapes"] == TOP_KEYS and names["Transformation"] == CURVE_KEYS + SHAPING_KEYS and names["Colors"] == COLOR_KEYS
+        assert names["Fabrication"] == PRINT_KEYS
 
 
 def test_only_the_frame_is_open_at_first_and_a_click_opens_or_closes_a_group(qapp):

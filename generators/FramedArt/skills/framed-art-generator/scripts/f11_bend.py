@@ -293,7 +293,7 @@ def _softened(wish: tuple, share: float) -> tuple:
     return level, waist * share, 1 + (top - 1) * share
 
 
-def transform_all(shapes, elements, settings, frame) -> tuple:
+def transform_all(shapes, elements, settings, frame, moves: dict | None = None) -> tuple:
     """(shapes, counts): the finished elements (standing on z = 0, in their order), curved when settings.curving is "on" and then
     shaped when settings.shaping is; counts: "less" and "straight" of the curves, "small top" and "small waist" of the shapes.
     An element whose solid cannot be made gets less shaping, then none, and then another curve or none."""
@@ -344,4 +344,6 @@ def transform_all(shapes, elements, settings, frame) -> tuple:
             want, have = profile(*forms[i]), outlines[i].profile
             counts["small top"] += have.top < want.top - 0.005 and want.top > want.neck + 1e-9
             counts["small waist"] += 1 - have.neck < 1 - want.neck - 0.005
+    if moves is not None:                  # of every moved element: what bend() took besides the solid
+        moves.update((i, (choices[i].arc, bodies[i].axis, key[2], bodies[i].height)) for i, key in enumerate(keys) if key is not None)
     return [shape if key is None else made[key] for shape, key in zip(shapes, keys)], counts

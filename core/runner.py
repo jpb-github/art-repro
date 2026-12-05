@@ -95,8 +95,8 @@ def check_outputs(inv: Invocation, work_dir: Path, log: str) -> str:
     for name in inv.outputs:
         p = Path(work_dir) / name
         if p.is_dir():
-            if not any(q.suffix.lower() == ".step" for q in p.rglob("*")):
-                return "the generator folder %s has no STEP file" % name
+            if not any(q.suffix.lower() in (".step", ".csv") for q in p.rglob("*")):
+                return "the generator folder %s has no STEP file and no list" % name
         elif not p.exists():
             return "the generator did not produce %s" % name
         elif p.stat().st_size == 0:

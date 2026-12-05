@@ -94,6 +94,27 @@ def color_of(hex_color: str):
     return out
 
 
+def finished(f, elements, tops, settings, moved: dict | None = None) -> tuple:
+    """(shapes, counts): the elements standing on z = 0 with their tops, curves and waists, in their order; counts: how many were
+    reduced, left flat and given a slightly changed outline, and with curving those of transform_all. moved: filled with, for
+    every bent or waisted element, (its shape before, arc, axis, profile, height)."""
+    counts = {"reduced": 0, "flat": 0, "outline": 0}
+    built = build_all(tops, elements)
+    shapes = [shape for shape, _ in built]
+    for _, notes in built:
+        for note in set(notes):
+            counts[note] += 1
+    shaping = getattr(settings, "shaping", "off")
+    if settings.curving == "on" or shaping == "on":
+        settings.shaping = shaping
+        before, moves = shapes, {}
+        shapes, transformed = transform_all(shapes, elements, settings, f, moves)
+        if moved is not None:
+            moved.update((i, (before[i], *move)) for i, move in moves.items())
+        counts.update(transformed)
+    return shapes, counts
+
+
 def write_step(f, elements, tops, settings, out: Path, filaments: tuple = (), frame: str = FRAME_DEFAULT,
                backing: str = "") -> dict:
     """Writes the model; returns how many elements were reduced, left flat and given a slightly changed outline, and with curving
@@ -108,17 +129,7 @@ def write_step(f, elements, tops, settings, out: Path, filaments: tuple = (), fr
             color = cq.Color(*SIDE_COLOR) if frame == FRAME_DEFAULT else color_of(FRAME_COLORS[frame])
         assembly.add(cq.Workplane().add(solid), name=name, color=color)
     digits = max(2, len(str(len(elements))))
-    counts = {"reduced": 0, "flat": 0, "outline": 0}
-    built = build_all(tops, elements)
-    shapes = [shape for shape, _ in built]
-    for _, notes in built:
-        for note in set(notes):
-            counts[note] += 1
-    shaping = getattr(settings, "shaping", "off")
-    if settings.curving == "on" or shaping == "on":
-        settings.shaping = shaping
-        shapes, transformed = transform_all(shapes, elements, settings, f)
-        counts.update(transformed)
+    shapes, counts = finished(f, elements, tops, settings)
     painted = [color_of(x.color) for x in filaments] if filaments else [cq.Color(*ELEMENT_COLOR)] * len(elements)
     for e, shape, color in zip(elements, shapes, painted):
         assembly.add(cq.Workplane().add(place(f, shape)), name="Element %0*d" % (digits, e.number), color=color)
@@ -126,6 +137,16 @@ def write_step(f, elements, tops, settings, out: Path, filaments: tuple = (), fr
     assembly.export(str(temp), exportType="STEP")
     os.replace(temp, out)
     return counts
+
+
+def report(args, elements: int, counts: dict) -> None:
+    """The lines that say what could not be made as asked."""
+    if args.top_shape != "flat":
+        print(REPORT % (args.top_shape, elements, counts["reduced"], counts["flat"], counts["outline"]))
+    if args.curving == "on":
+        print(CURVES_REPORT % (elements, counts["less"], counts["straight"]))
+    if args.shaping == "on":
+        print(SHAPES_REPORT % (elements, counts["small top"], counts["small waist"]))
 
 
 def parser() -> argparse.ArgumentParser:
@@ -150,13 +171,7 @@ def main(argv=None) -> int:
     if args.paint:
         print("wrote %s" % write_list(out, elements, filaments, args))
     print("wrote %s (4 sides, the backing, %d elements)" % (out.name, len(elements)))
-    if args.top_shape != "flat":
-        print(REPORT % (
-            args.top_shape, len(elements), counts["reduced"], counts["flat"], counts["outline"]))
-    if args.curving == "on":
-        print(CURVES_REPORT % (len(elements), counts["less"], counts["straight"]))
-    if args.shaping == "on":
-        print(SHAPES_REPORT % (len(elements), counts["small top"], counts["small waist"]))
+    report(args, len(elements), counts)
     print("OK")
     return 0
 

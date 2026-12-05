@@ -78,28 +78,53 @@ def save(entry: Entry, dest: Path, *, overwrite: bool = False) -> list[Path]:
     for src, tgt in pairs:
         if _inside(tgt, cache_folder) or os.path.abspath(src) == os.path.abspath(tgt):
             raise SaveError("cannot save into the cache or onto the source itself: %s" % tgt)
-    return _copy_all(pairs, overwrite, dest if is_folder and not dest.exists() else None)
+    return _copy_all(pairs, overwrite, (dest,) if is_folder and not dest.exists() else ())
 
 
 def save_files(files, folder: Path, *, overwrite: bool = False) -> list[Path]:
-    """Copy the files into folder under their own names, all of them or none. Raises SaveConflict (nothing written) when files
-    would be replaced and overwrite is False."""
+    """Copy the files and folders of print files into folder under their own names, all of them or none; returns where they are.
+    Raises SaveConflict (nothing written) when files or such a folder would be replaced and overwrite is False. In a folder that
+    is replaced the old plates and their list go; other files in it stay."""
     folder = Path(folder)
     if folder.is_file():
         raise SaveError("the destination is a file, not a folder: %s" % folder)
-    pairs = [(Path(f), folder / Path(f).name) for f in files]
-    for src, tgt in pairs:
-        if not src.is_file():
+    saved, pairs, folders, new = [], [], [], [] if folder.exists() else [folder]
+    for src in map(Path, files):
+        tgt = folder / src.name
+        if not src.exists():
             raise SaveError("the generated file is no longer available, generate it again: %s" % src.name)
         if os.path.abspath(src) == os.path.abspath(tgt):
             raise SaveError("cannot save onto the source itself: %s" % tgt)
-        if tgt.is_dir():
+        if src.is_dir():
+            if tgt.is_file():
+                raise SaveError("there is a file where a folder should go: %s" % tgt)
+            inside = [(p, tgt / p.relative_to(src)) for p in sorted(src.rglob("*")) if p.is_file()]
+            pairs += inside
+            folders.append((tgt, {t for _, t in inside}))
+            if not tgt.exists():
+                new.append(tgt)
+        elif tgt.is_dir():
             raise SaveError("there is a folder where a file should go: %s" % tgt)
-    return _copy_all(pairs, overwrite, None if folder.exists() else folder)
+        else:
+            pairs.append((src, tgt))
+        saved.append(tgt)
+    existing = [t for t in saved if t.exists()]
+    if existing and not overwrite:
+        raise SaveConflict(existing)
+    _copy_all(pairs, overwrite, new)
+    for target, written in folders:
+        plates = (p for kind in ("step", "3mf") for p in target.glob("*plate * of *." + kind))
+        for old in (*plates, target / "plates.csv"):
+            if old not in written and old.is_file():
+                try:
+                    old.unlink()
+                except OSError as e:
+                    raise SaveError("saved, but an old plate cannot be removed: %s" % e)
+    return saved
 
 
-def _copy_all(pairs, overwrite: bool, new_folder: Path | None) -> list[Path]:
-    """Copy every (source, target) through a temporary file; new_folder is removed again when that fails."""
+def _copy_all(pairs, overwrite: bool, new_folders=()) -> list[Path]:
+    """Copy every (source, target) through a temporary file; new_folders are removed again when that fails."""
     conflicts = [t for _, t in pairs if t.exists()]
     if conflicts and not overwrite:
         raise SaveConflict(conflicts)
@@ -117,8 +142,8 @@ def _copy_all(pairs, overwrite: bool, new_folder: Path | None) -> list[Path]:
         for tmp in temps:
             if tmp.exists():
                 tmp.unlink()
-        if new_folder:
-            shutil.rmtree(new_folder, ignore_errors=True)
+        for folder in new_folders:
+            shutil.rmtree(folder, ignore_errors=True)
         raise SaveError("cannot save: %s" % e)
     return [t for _, t in pairs]
 

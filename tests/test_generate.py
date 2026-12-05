@@ -14,7 +14,7 @@ from app import settings  # noqa: E402
 from app.framed_art_tab import FramedArtTab  # noqa: E402
 from app.generate_dialog import GenerateDialog  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
-from app.outputs import LIST, MATCH, MODEL, SVG, match_file_name, plan  # noqa: E402
+from app.outputs import LIST, MATCH, MODEL, PRINT, SVG, match_file_name, plan  # noqa: E402
 from core import filament_match as fm  # noqa: E402
 from core.cache import Cache  # noqa: E402
 from core.jobs import JobService, SaveConflict, SaveError, save_files  # noqa: E402
@@ -37,8 +37,9 @@ def params(**fields):
 def test_the_dialog_lists_the_outputs_and_the_later_ones_are_disabled(qapp):
     dialog = GenerateDialog(params(colors="On"))
     assert [c.text() for c in dialog.boxes.values()] == ["2D map (SVG)", "Element list with colors (CSV)",
-                                                        "Color match file (Excel)", "Full 3D model (STEP)"]
-    assert [c.text() for c in dialog.later] == ["Fabrication files (later)", "Wiring diagram (later)", "Embedded code (later)"]
+                                                        "Color match file (Excel)", "Full 3D model (STEP)",
+                                                        "Print files (STEP plates)"]
+    assert [c.text() for c in dialog.later] == ["Wiring diagram (later)", "Embedded code (later)"]
     assert not any(c.isEnabled() or c.isChecked() for c in dialog.later)
     assert dialog.chosen() == (SVG, MODEL) and dialog.generate_button.isEnabled() and not dialog.note.isVisibleTo(dialog)
     for box in dialog.boxes.values():
@@ -99,7 +100,72 @@ def test_file_names_hold_no_forbidden_characters():
     assert match_file_name('Blue / "teal": 2?', "normal") == "Match Blue teal 2 normal.xlsx"
 
 
+def test_print_files_follow_the_method_of_the_fabrication_group(qapp):
+    p = params()
+    first = GenerateDialog(p)
+    assert first.boxes[PRINT].isEnabled() and not first.boxes[PRINT].isChecked()
+    first.boxes[PRINT].setChecked(True)
+    first.accept()
+    lighting = params(print_method="inside lighting (later)")
+    other = GenerateDialog(lighting)
+    assert not other.boxes[PRINT].isEnabled() and other.chosen() == (SVG, MODEL)
+    assert "Fabrication" in other.note.text() and other.note.isVisibleTo(other)
+    other.accept()
+    assert GenerateDialog(p).chosen() == (SVG, MODEL, PRINT)
+    run, keep, _ = plan(p, (SVG, PRINT))
+    assert [r.key for r in run] == ["framed_art_front", "framed_art_print"]
+    assert keep["framed_art_print"] == run[1].output_names(p)
+    assert plan(lighting, (PRINT,)) == ((), {}, "")
+
+
 # ---- saving a set ----
+
+def test_a_folder_of_plates_replaces_the_old_plates_and_leaves_other_files(tmp_path):
+    source = tmp_path / "source" / "Print"
+    source.mkdir(parents=True)
+    (source / "plate 1 of 1.step").write_text("new")
+    (source / "plates.csv").write_text("list")
+    out = tmp_path / "out"
+    assert save_files((source,), out) == [out / "Print"]
+    (out / "Print" / "A teal plate 2 of 2.step").write_text("old")
+    (out / "Print" / "mine.step").write_text("mine")
+    (out / "Print" / "notes.txt").write_text("mine")
+    (out / "Print" / "plates.csv").write_text("old")
+    with pytest.raises(SaveConflict):
+        save_files((source,), out)
+    assert (out / "Print" / "A teal plate 2 of 2.step").exists()
+    save_files((source,), out, overwrite=True)
+    assert sorted(p.name for p in (out / "Print").iterdir()) == ["mine.step", "notes.txt", "plate 1 of 1.step", "plates.csv"]
+    assert (out / "Print" / "plates.csv").read_text() == "list"
+    with pytest.raises(SaveError):
+        save_files((source, source.parent / "gone.txt"), tmp_path / "new")
+    assert not (tmp_path / "new").exists()
+    (tmp_path / "taken").mkdir()
+    (tmp_path / "taken" / "Print").write_text("a file")
+    with pytest.raises(SaveError):
+        save_files((source,), tmp_path / "taken", overwrite=True)
+
+
+def test_the_window_makes_the_folder_of_plates_and_says_how_many(qapp, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    asked = Asked(out, PRINT)
+    w = asked.window(tmp_path)
+    try:
+        w.framed_art_tab.form.set_value("cells", "6")
+        w.framed_art_tab.generate_button.click()
+        finish(qapp, w)
+        assert not asked.errors and not asked.failures
+        folder = next(out.iterdir())
+        assert folder.is_dir() and folder.name.startswith("Framed Art print ") and list(folder.glob("*.step"))
+        assert "Print files: " in w.statusBar().currentMessage()
+        w.framed_art_tab.generate_button.click()
+        finish(qapp, w)
+        assert asked.replaced == [[folder.name]]
+    finally:
+        w.close()
+
+
 
 def test_a_set_of_files_is_saved_whole_or_not_at_all(tmp_path):
     source = tmp_path / "source"

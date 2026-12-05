@@ -12,7 +12,7 @@
 - **Composes the artwork:** a random flowing contour, filled with a paving of cells that become the elements to print.
 - **Sculpts the elements:** a height map sets how far each one stands out. Tops can be flat, cut, faceted, domed, funnels, bevelled, dished or clusters of tubes. Elements can also be curved, and pinched into a waist.
 - **Colors them with real filaments:** themes inspired by nature, painters and periods, and a list of matching filaments from 25 manufacturers.
-- **Writes the files:** a true-size 2D map, a 3D model, an element list and a filament shopping list.
+- **Writes the files:** a true-size 2D map, a 3D model, print files arranged on plates, an element list and a filament shopping list.
 
 Every random choice has a **seed number**. Note it down, or keep the generated file names, and you can get exactly the same design again.
 
@@ -64,7 +64,11 @@ These show in the 3D model, not in the front view. The app avoids collisions: wh
 
 Switch **Colors** on, then choose the number of colors (1 to 6), a vividness, a shininess and a **swatch** from the list. Colors can follow regions, element height or amount of curving. Pick a **backing color** that harmonizes or contrasts with the swatch. The **Colors** view shows the result and counts the elements per color.
 
-### 7. Generate the files
+### 7. Choose how to print
+
+In **Fabrication**, choose the print method and the printer: Bambu Lab P1S, Anycubic Kobra 3 Max, or a custom bed size. Printing for inside lighting is not available yet.
+
+### 8. Generate the files
 
 Press **Generate**, tick what you want and choose a folder.
 
@@ -72,10 +76,13 @@ Press **Generate**, tick what you want and choose a folder.
 |------|--------|-----|
 | 2D map | SVG, true size | Black and white drawing with numbered elements, to print and lay out on the backing |
 | Full 3D model | STEP | Frame, backing and every element, for CAD or your slicer |
+| Print files | A folder of STEP plates | The elements for opaque printing, one color per plate, with `plates.csv` saying where each one is |
 | Element list with colors | CSV | Which filament each element is printed in (needs colors on) |
 | Color match file | Excel | Real filaments close to your colors, by manufacturer (needs colors on) |
 
-The color letters on the map match those in the two lists. Large designs with complex tops can take a few minutes to build and produce files of 100 MB or more. **Cancel** stops the work without saving anything, and **Save again** saves the last result to another folder.
+On the plates, the elements stand on their foot, at least 5 mm apart, and cover at most 80 % of the bed. Each has its number from the 2D map engraved underneath. An element that cannot be printed or engraved is listed in `plates.csv` with the reason. Supports and slicing settings are up to your slicer.
+
+The color letters on the map match those in the lists and plate names. Large designs with complex tops can take a few minutes to build and produce files of 100 MB or more. **Cancel** stops the work without saving anything, and **Save again** saves the last result to another folder.
 
 ### Recipe for the sample picture
 
