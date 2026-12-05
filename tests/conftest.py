@@ -40,7 +40,7 @@ import pytest  # noqa: E402
 @pytest.fixture(autouse=True)
 def _isolated_settings(tmp_path, monkeypatch):
     """No test reads or writes the real user settings: each one gets its own empty settings folder."""
-    monkeypatch.setenv("CUTSHEET_SETTINGS_DIR", str(tmp_path / "cs-settings"))
+    monkeypatch.setenv("ARTFRAME_SETTINGS_DIR", str(tmp_path / "af-settings"))
 
 
 @pytest.fixture(autouse=True)

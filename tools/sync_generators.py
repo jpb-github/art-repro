@@ -1,4 +1,4 @@
-"""Check (or refresh) the hash manifest of the generator bundle of the Cutsheet Generator.
+"""Check (or refresh) the hash manifest of the generator bundle of the Art Frame Generator.
 
 Usage: python tools/sync_generators.py [--check | --update-manifest] [--smoke]
 

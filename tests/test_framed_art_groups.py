@@ -29,10 +29,6 @@ def test_the_groups_hold_every_setting_once_and_in_order():
         assert names["Element top shapes"] == TOP_KEYS and names["Transformation"] == CURVE_KEYS + SHAPING_KEYS and names["Colors"] == COLOR_KEYS
 
 
-def test_the_drawer_blocks_have_no_groups():
-    assert get_part("drawer_blocks").sections == ()
-
-
 def test_only_the_frame_is_open_at_first_and_a_click_opens_or_closes_a_group(qapp):
     form = FramedArtTab().form
     assert form.sections() == TITLES and [t for t in TITLES if form.is_open(t)] == ["Frame"]

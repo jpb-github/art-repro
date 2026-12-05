@@ -55,12 +55,12 @@ def cache_key(type_key: str, params: Mapping[str, object], generator: str) -> st
 
 
 def default_cache_dir() -> Path:
-    override = os.environ.get("CUTSHEET_CACHE_DIR")
+    override = os.environ.get("ARTFRAME_CACHE_DIR")
     if override:
         return Path(override)
     local = os.environ.get("LOCALAPPDATA")
     base = Path(local) if local else Path.home() / "AppData" / "Local"
-    return base / "CutsheetGenerator" / "cache"
+    return base / "ArtFrameGenerator" / "cache"
 
 
 class CacheError(Exception):

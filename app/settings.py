@@ -2,9 +2,9 @@
 
 One remembered folder, shared by every save dialog, and per screen the last valid values of its form (load_form / remember_form,
 a JSON text under one key) and the groups of the form left open (load_open / remember_open), kept in an .ini file of the user
-profile (%APPDATA%\\CutsheetGenerator\\CutsheetGenerator.ini on Windows) so it survives a restart. On the first launch, and when the
-remembered folder no longer exists, dialogs start in the user's Documents folder. CUTSHEET_SETTINGS_DIR moves the file (tests use it
-so they never touch the real settings), like CUTSHEET_CACHE_DIR does for the cache.
+profile (%APPDATA%\\ArtFrameGenerator\\ArtFrameGenerator.ini on Windows) so it survives a restart. On the first launch, and when the
+remembered folder no longer exists, dialogs start in the user's Documents folder. ARTFRAME_SETTINGS_DIR moves the file (tests use it
+so they never touch the real settings), like ARTFRAME_CACHE_DIR does for the cache.
 """
 import json
 import os
@@ -12,15 +12,15 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, QStandardPaths
 
-ORGANISATION = "CutsheetGenerator"
-APPLICATION = "CutsheetGenerator"
+ORGANISATION = "ArtFrameGenerator"
+APPLICATION = "ArtFrameGenerator"
 KEY_LAST_DIR = "lastDir"
 KEY_FORM = "form/%s"
 KEY_OPEN = "open/%s"
 
 
 def _settings() -> QSettings:
-    override = os.environ.get("CUTSHEET_SETTINGS_DIR")
+    override = os.environ.get("ARTFRAME_SETTINGS_DIR")
     if override:
         folder = Path(override)
         folder.mkdir(parents=True, exist_ok=True)

@@ -21,8 +21,8 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def test_only_the_drawer_blocks_are_cached():
-    assert get_part("drawer_blocks").cached and not FRONT.cached and not get_part("framed_art_model").cached
+def test_neither_part_is_cached():
+    assert not FRONT.cached and not get_part("framed_art_model").cached
 
 
 def test_every_request_runs_the_generator_and_nothing_enters_the_cache(tmp_path):

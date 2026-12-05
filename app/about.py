@@ -3,8 +3,8 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QMessageBox, QWidget
 
-APP_NAME = "Cutsheet Generator"
-DESCRIPTION = "Generates cutsheets for the fabrication of wood furniture: the list of pieces to cut, and how to cut them."
+APP_NAME = "Art Frame Generator"
+DESCRIPTION = "Generates wall art in a wooden frame: the front view and the 3D model of the frame, its backing and the elements to print."
 VERSION_FILE = Path(__file__).resolve().parent.parent / "VERSION"
 
 

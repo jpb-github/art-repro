@@ -22,7 +22,7 @@ def test_a_remembered_folder_comes_back_after_a_restart(tmp_path):
     folder.mkdir()
     remember_dir(folder)
     assert last_dir() == folder
-    assert (tmp_path / "cs-settings" / "settings.ini").is_file()          # on disk, so a new launch reads it too
+    assert (tmp_path / "af-settings" / "settings.ini").is_file()          # on disk, so a new launch reads it too
     assert last_dir() == folder                                               # every call reads the file: nothing is cached
 
 

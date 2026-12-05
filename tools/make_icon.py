@@ -1,9 +1,9 @@
 """Draw the application icon: python tools/make_icon.py [--out app/assets]
 
-Writes cutsheet.ico (16, 24, 32, 48, 64, 128 and 256 px, PNG-compressed) and cutsheet.png (256 px). Same style as the Multiboard
-Generator: a dark slate tile with a sheet cut into pieces by edge-to-edge (guillotine) cuts, the saw kerf between them, one piece in the accent red.
+Writes artframe.ico (16, 24, 32, 48, 64, 128 and 256 px, PNG-compressed) and artframe.png (256 px). Same style as the Multiboard
+Generator: a dark slate tile with a picture frame holding a paving of elements, one of them in the accent red.
 Needs PySide6 only (offscreen is fine); re-run it after changing the colours
-in app/theme.py and commit the result: the window uses app/assets/cutsheet.ico.
+in app/theme.py and commit the result: the window uses app/assets/artframe.ico.
 """
 import argparse
 import os
@@ -20,10 +20,10 @@ from PySide6.QtGui import QBrush, QColor, QGuiApplication, QImage, QPainter  # n
 from app.theme import ACCENT, PAPER, SLATE  # noqa: E402
 
 SIZES = (16, 24, 32, 48, 64, 128, 256)
-# The sheet (36, 52) to (220, 204) on the 256 grid, cut edge to edge: one cut across the sheet, then the top row in two, the
-# right one in two again, and the bottom row in three. (x, y, w, h); the 6 px between them is the kerf.
-PIECES = ((36, 52, 100, 84), (142, 52, 78, 39), (142, 97, 78, 39), (36, 142, 57, 62), (99, 142, 58, 62), (163, 142, 57, 62))
-RED = 4                                                    # the piece in the accent red
+# On the 256 grid: the frame (outer and inner rectangle) and inside it a middle element with six around it, as circles (x, y, r).
+OUTER, INNER = (36, 48, 184, 160), (56, 68, 144, 120)
+CELLS = ((128, 128, 23), (128, 88, 16), (128, 168, 16), (86, 108, 19), (86, 150, 19), (170, 108, 19), (170, 150, 19))
+RED = 0                                                    # the element in the accent red
 
 
 def draw(size: int) -> QImage:
@@ -36,9 +36,13 @@ def draw(size: int) -> QImage:
     p.setPen(Qt.NoPen)
     p.setBrush(QBrush(QColor(SLATE)))
     p.drawRoundedRect(QRectF(8, 8, 240, 240), 54, 54)
-    for index, (x, y, w, h) in enumerate(PIECES):
+    p.setBrush(QBrush(QColor(PAPER)))
+    p.drawRoundedRect(QRectF(*OUTER), 8, 8)
+    p.setBrush(QBrush(QColor(SLATE)))
+    p.drawRect(QRectF(*INNER))
+    for index, (x, y, r) in enumerate(CELLS):
         p.setBrush(QBrush(QColor(ACCENT if index == RED else PAPER)))
-        p.drawRoundedRect(QRectF(x, y, w, h), 6, 6)
+        p.drawEllipse(QRectF(x - r, y - r, 2 * r, 2 * r))
     p.end()
     return img
 
@@ -69,9 +73,9 @@ def main(argv=None) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     images = {s: png_bytes(draw(s)) for s in SIZES}
-    (out / "cutsheet.ico").write_bytes(build_ico(images))
-    (out / "cutsheet.png").write_bytes(images[256])
-    print("wrote %s (%d sizes)" % (out / "cutsheet.ico", len(images)))
+    (out / "artframe.ico").write_bytes(build_ico(images))
+    (out / "artframe.png").write_bytes(images[256])
+    print("wrote %s (%d sizes)" % (out / "artframe.ico", len(images)))
     return 0
 
 

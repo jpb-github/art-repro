@@ -1,4 +1,4 @@
-"""Run the Cutsheet Generator app: python -m app [--check]
+"""Run the Art Frame Generator app: python -m app [--check]
 
 --check builds the window, processes pending events once, prints OK and exits 0 without entering the event loop (used by
 the smoke tests; works without a display with QT_QPA_PLATFORM=offscreen).

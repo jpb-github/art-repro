@@ -1,21 +1,17 @@
-"""Main window of the Cutsheet Generator app: tabs, status bar with the cache size and a clear action, and a log dock.
+"""Main window of the Art Frame Generator app: tabs, status bar with the cache size and a clear action, and a log dock.
 
 A thin layer over the core: it gets a JobService (and through it the Cache) and knows nothing about parts or forms; the
 tabs emit generate_requested. Worker threads write to the log through the log_requested signal.
 """
 import re
 import time
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QDockWidget, QFileDialog, QLabel, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolButton, QWidget)
 
-from app.cutsheet_flow import CutsheetFlow, FlowResult, total_score
-from app.cutsheet_pdf import write_pdf
-from app.drawer_blocks_tab import DrawerBlocksTab
 from app.framed_art_tab import FramedArtTab
 from app.about import APP_NAME, show_about
 from app.job_controller import JobController
@@ -24,8 +20,7 @@ from app.wait_cursor import WaitCursor
 from app.save_flow import choose_destination, confirm_overwrite, report_save_error, run_save
 from app.settings import data_dir, last_dir, remember_dir
 from core.cache import CacheError
-from core.catalogue import Part, drawer_block_hardware, drawer_block_pieces, get_part
-from core.cutsheet import build_cutsheet
+from core.catalogue import Part
 from core.filament_match import DATABASE_NAME, DatabaseError, load_database, match, write_extract
 from core.jobs import JobResult, JobService
 from core.curves import note_of as curves_note
@@ -58,11 +53,6 @@ def _show_failure(parent: QWidget, error: str, details: str) -> None:
     box.exec()
 
 
-def _choose_cutsheet_file(parent: QWidget | None, start: Path) -> Path | None:
-    name, _ = QFileDialog.getSaveFileName(parent, "Save the cutsheet", str(start), "PDF files (*.pdf);;All files (*)")
-    return Path(name) if name else None
-
-
 def _choose_match_file(parent: QWidget | None, start: Path) -> Path | None:
     name, _ = QFileDialog.getSaveFileName(parent, "Save the filament list", str(start), "Excel files (*.xlsx);;All files (*)")
     return Path(name) if name else None
@@ -71,19 +61,6 @@ def _choose_match_file(parent: QWidget | None, start: Path) -> Path | None:
 def match_file_name(swatch: str, finish: str) -> str:
     """The suggested name; what a file name cannot hold becomes a space."""
     return " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", "Match %s %s" % (swatch, finish)).split()) + ".xlsx"
-
-
-def _open_pdf(path: Path) -> None:
-    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-
-
-@dataclass(frozen=True)
-class CutsheetState:
-    """The last cutsheet: the form it was made for, the best layouts, their score, the PDF (None when none was written)."""
-    params: dict
-    solutions: dict
-    score: tuple
-    path: Path | None
 
 
 # module-level defaults: the constructor arguments of the same names shadow the imported functions inside __init__
@@ -97,15 +74,9 @@ class MainWindow(QMainWindow):
     def __init__(self, service: JobService, *, confirm_clear: Callable[[QWidget, str], bool] | None = None,
                  report_failure: Callable[[QWidget, str, str], None] | None = None,
                  choose_destination: Callable | None = None, confirm_overwrite: Callable | None = None,
-                 report_save_error: Callable | None = None, choose_cutsheet: Callable | None = None,
-                 open_pdf: Callable | None = None, choose_match: Callable | None = None):
+                 report_save_error: Callable | None = None, choose_match: Callable | None = None):
         super().__init__()
         self._choose_match = choose_match or _choose_match_file
-        self._choose_cutsheet = choose_cutsheet or _choose_cutsheet_file
-        self._open_pdf = open_pdf or _open_pdf
-        self._cutsheet: CutsheetState | None = None
-        self._refines = 0
-        self._best_text = ""
         self.service = service
         self._confirm_clear = confirm_clear or _ask_clear
         self._report_failure = report_failure or _show_failure
@@ -119,18 +90,16 @@ class MainWindow(QMainWindow):
         self._job_start = 0.0
         self._job_label = ""
         self._pieces_done = 0
-        self.setWindowTitle("Cutsheet Generator")
-        self.setMinimumSize(930, 640)           # the two rows of draw buttons of the framed art, beside and under its form
+        self.setWindowTitle("Art Frame Generator")
+        self.setMinimumSize(930, 640)           # the two rows of draw buttons, beside and under the form
         self.setStyleSheet(STYLESHEET)
         self.setWindowIcon(app_icon())
 
         self.tabs = QTabWidget()
-        brand = QLabel("Cutsheet Generator")
+        brand = QLabel("Art Frame Generator")
         brand.setObjectName("brand")
         self.tabs.setCornerWidget(brand, Qt.TopLeftCorner)
         self.setCentralWidget(self.tabs)
-        self.drawer_blocks_tab = DrawerBlocksTab()
-        self.add_tab(self.drawer_blocks_tab, "Drawer Blocks")
         self.framed_art_tab = FramedArtTab()
         self.add_tab(self.framed_art_tab, "Framed Art")
 
@@ -176,18 +145,9 @@ class MainWindow(QMainWindow):
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
-        self.drawer_blocks_tab.generate_requested.connect(self.start_job)
         self.framed_art_tab.generate_requested.connect(self.start_job)
         self.framed_art_tab.match_requested.connect(self.match_filaments)
-        self.cutsheet_flow = CutsheetFlow(self)
-        self.drawer_blocks_tab.cutsheet_requested.connect(lambda params: self.start_cutsheet(params, refine=False))
-        self.drawer_blocks_tab.refine_requested.connect(lambda params: self.start_cutsheet(params, refine=True))
-        self.drawer_blocks_tab.form.changed.connect(self._update_refine)
-        self.cutsheet_flow.progress.connect(self._on_search_progress)
-        self.cutsheet_flow.finished.connect(self._on_cutsheet_found)
-        self.cutsheet_flow.failed.connect(self._on_cutsheet_failed)
         self.cancel_button.clicked.connect(self.controller.cancel)
-        self.cancel_button.clicked.connect(self.cutsheet_flow.cancel)
         self.controller.job_started.connect(self._on_job_started)
         self.controller.job_line.connect(self.append_log)
         self.controller.job_line.connect(self._count_pieces)
@@ -279,87 +239,6 @@ class MainWindow(QMainWindow):
         self.append_log(text)
         return Path(target)
 
-    # ---- cutsheet ----
-    def start_cutsheet(self, params, *, refine: bool) -> bool:
-        if self.controller.is_running() or self.cutsheet_flow.is_running():
-            return False
-        state = self._cutsheet
-        usable = refine and state is not None and state.params == dict(params)
-        if refine and not usable:
-            return False
-        self._refines = self._refines + 1 if refine else 0
-        self.append_log("%s %s" % ("Refining the cutsheet of" if refine else "Cutsheet of", dict(params)))
-        self._best_text = ""
-        self._job_label, self._job_start, self._pieces_done = "cutsheet", time.monotonic(), 0
-        self._set_busy(True)
-        self._tick()
-        self._timer.start()
-        return self.cutsheet_flow.start(params, refine=refine, start=state.solutions if usable else None, seed=self._refines)
-
-    def _update_refine(self, *_args) -> None:
-        state = self._cutsheet
-        self.drawer_blocks_tab.set_refine_enabled(
-            state is not None and self.drawer_blocks_tab.form.params() == state.params)
-
-    def _on_search_progress(self, text: str) -> None:
-        self._best_text = text
-
-    def _end_search(self) -> None:
-        self._timer.stop()
-        self._set_busy(False)
-
-    def _on_cutsheet_failed(self, message: str) -> None:
-        self._end_search()
-        self.show_status("Cutsheet failed: %s" % message)
-        self.append_log("Cutsheet failed: %s" % message)
-        self._report_save_error(self, message)
-
-    def _on_cutsheet_found(self, result: FlowResult) -> None:
-        self._end_search()
-        old, params, score = self._cutsheet, result.params, total_score(result.solutions)
-        path = old.path if old is not None and result.refine else None
-        if result.refine and old is not None and score == old.score:
-            self._cutsheet = old
-            self._update_refine()
-            self.show_status("Refine: no better layout found (%s)" % self._summary_text(old))
-            self.append_log("Refine: no better layout")
-            return
-        pieces, hardware = drawer_block_pieces(params), drawer_block_hardware(params)
-        sheet = build_cutsheet(pieces, hardware, params, result.solutions)
-        written = self._write_cutsheet(sheet, path, get_part("drawer_blocks").output_names(params)[0])
-        self._cutsheet = CutsheetState(params, result.solutions, score, written or path)
-        self._update_refine()
-        text = self._summary_text(self._cutsheet)
-        if written:
-            self.show_status("Cutsheet saved: %s" % text)
-            self.append_log("Saved %s" % written)
-            self._open_pdf(written)
-        else:
-            self.show_status("Cutsheet cancelled, nothing written (%s)" % text)
-
-    def _summary_text(self, state: CutsheetState) -> str:
-        sheet = build_cutsheet(drawer_block_pieces(state.params), drawer_block_hardware(state.params), state.params, state.solutions)
-        area = sum(s.length * s.width for s in sheet.sheets)
-        waste = 100.0 * sum(s.waste for s in sheet.sheets) / area if area else 0.0
-        return "%d %s, waste %.1f %%" % (len(sheet.sheets), "sheet" if len(sheet.sheets) == 1 else "sheets", waste)
-
-    def _write_cutsheet(self, sheet, path: Path | None, list_name: str) -> Path | None:
-        """Write the PDF: to `path` when given (a refine), else ask. A failure is reported and another name is offered."""
-        start = Path(self.last_save_dir) / (Path(list_name).stem + " cutsheet.pdf")
-        while True:
-            target = path if path is not None else self._choose_cutsheet(self, start)
-            if target is None:
-                return None
-            try:
-                write_pdf(sheet, Path(target))
-            except OSError as e:
-                self.append_log("Cutsheet not written: %s" % e)
-                self._report_save_error(self, str(e))
-                path, start = None, Path(target)
-                continue
-            self.last_save_dir = Path(target).parent
-            return Path(target)
-
     @property
     def last_save_dir(self) -> Path:
         """The folder every save dialog starts in: remembered between launches, My Documents the first time (app.settings)."""
@@ -370,7 +249,6 @@ class MainWindow(QMainWindow):
         remember_dir(Path(folder))
 
     def _set_busy(self, busy: bool) -> None:
-        self.drawer_blocks_tab.set_busy(busy)
         self.framed_art_tab.set_busy(busy)
         self.cancel_button.setVisible(busy)
         self.clear_cache_action.setEnabled(not busy)
@@ -419,10 +297,6 @@ class MainWindow(QMainWindow):
         self._timer.start()
 
     def _tick(self) -> None:
-        if self._job_label == "cutsheet":
-            text = "Searching the cutsheet ... %d s" % int(time.monotonic() - self._job_start)
-            self.show_status(text + (" (best: %s)" % self._best_text if self._best_text else ""))
-            return
         text = "Generating %s ... %d s" % (self._job_label, int(time.monotonic() - self._job_start))
         if self._pieces_done:
             text += ", %d %s done" % (self._pieces_done, "piece" if self._pieces_done == 1 else "pieces")
@@ -462,9 +336,6 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         self.framed_art_tab.shutdown()
-        if self.cutsheet_flow.is_running():
-            self.cutsheet_flow.cancel()
-            self.cutsheet_flow.wait(30)
         if self.controller.is_running():
             self.controller.cancel()
             self.controller.wait(30)

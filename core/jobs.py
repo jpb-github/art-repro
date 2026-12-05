@@ -29,7 +29,7 @@ class SaveConflict(SaveError):
         super().__init__("would overwrite: %s%s" % (self.paths[0], " and %d more" % more if more else ""))
 
 
-TMP_SUFFIX = ".cutsheet_tmp"
+TMP_SUFFIX = ".artframe_tmp"
 
 
 def default_save_name(entry: Entry) -> str:

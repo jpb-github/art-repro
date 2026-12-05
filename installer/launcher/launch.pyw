@@ -1,9 +1,9 @@
-"""Cutsheet Generator launcher: make sure the private environment is ready, then start the app.
+"""Art Frame Generator launcher: make sure the private environment is ready, then start the app.
 
 Run by the Start menu shortcut with the system pythonw.exe (no console window):
   pythonw launch.pyw [--app-dir DIR] [--venv DIR]
 First launch (or an outdated or broken environment): a progress window while the libraries are downloaded into the
-environment (default %LOCALAPPDATA%\\CutsheetGenerator\\venv). Problems are shown in a message box and appended to %LOCALAPPDATA%\\CutsheetGenerator\\launcher.log.
+environment (default %LOCALAPPDATA%\\ArtFrameGenerator\\venv). Problems are shown in a message box and appended to %LOCALAPPDATA%\\ArtFrameGenerator\\launcher.log.
 Standard library only; tkinter is optional (a message box is the fallback).
 """
 import argparse
@@ -22,9 +22,9 @@ sys.dont_write_bytecode = True      # this runs from the install folder: leave n
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import cutsheet_setup  # noqa: E402
+import artframe_setup  # noqa: E402
 
-TITLE = "Cutsheet Generator"
+TITLE = "Art Frame Generator"
 
 
 def local_appdata() -> Path:
@@ -32,7 +32,7 @@ def local_appdata() -> Path:
 
 
 def log_path() -> Path:
-    return local_appdata() / "CutsheetGenerator" / "launcher.log"
+    return local_appdata() / "ArtFrameGenerator" / "launcher.log"
 
 
 def message_box(title: str, text: str) -> None:
@@ -68,7 +68,7 @@ class TkUi(Ui):
         self.root = tkinter.Tk()
         self.root.title(TITLE + " setup")
         self.root.resizable(False, False)
-        tkinter.Label(self.root, text="Setting up Cutsheet Generator (first launch only) ...", padx=16, pady=8).pack()
+        tkinter.Label(self.root, text="Setting up Art Frame Generator (first launch only) ...", padx=16, pady=8).pack()
         self.label = tkinter.Label(self.root, text="", width=80, height=6, anchor="nw", justify="left", padx=16, pady=4)
         self.label.pack()
         self.recent: list[str] = []
@@ -137,10 +137,10 @@ def _log(text: str) -> None:
         pass
 
 
-def main(argv: Sequence[str] | None = None, *, ui: Ui | None = None, setup=cutsheet_setup, start=subprocess.Popen) -> int:
+def main(argv: Sequence[str] | None = None, *, ui: Ui | None = None, setup=artframe_setup, start=subprocess.Popen) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--app-dir", default=str(HERE.parent.parent))
-    ap.add_argument("--venv", default=str(local_appdata() / "CutsheetGenerator" / "venv"))
+    ap.add_argument("--venv", default=str(local_appdata() / "ArtFrameGenerator" / "venv"))
     args = ap.parse_args(argv)
     app_dir, venv = Path(args.app_dir), Path(args.venv)
     requirements = app_dir / "requirements.txt"
@@ -159,7 +159,7 @@ def main(argv: Sequence[str] | None = None, *, ui: Ui | None = None, setup=cutsh
 
         def work() -> None:
             if status in ("outdated", "broken"):
-                shown.progress("Updating the Cutsheet Generator environment ...")
+                shown.progress("Updating the Art Frame Generator environment ...")
             version, base = setup.pick_python(setup.find_pythons())
             setup.build_env(base, venv, requirements, shown.progress, version=version)
             finish()
@@ -175,7 +175,7 @@ def main(argv: Sequence[str] | None = None, *, ui: Ui | None = None, setup=cutsh
     except Exception as e:
         _log(traceback.format_exc())
         (shown or Ui()).close()
-        (shown or Ui()).error(TITLE, "Cutsheet Generator could not start: %s\n\nDetails are in %s" % (e, log_path()))
+        (shown or Ui()).error(TITLE, "Art Frame Generator could not start: %s\n\nDetails are in %s" % (e, log_path()))
         return 1
 
 

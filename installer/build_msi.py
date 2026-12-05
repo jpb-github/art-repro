@@ -1,9 +1,9 @@
-"""Build the Cutsheet Generator MSI.
+"""Build the Art Frame Generator MSI.
 
 Usage: python installer/build_msi.py [--out installer/output] [--stage installer/stage] [--version X.Y.Z]
 Stages the files the installer ships (app, core, generators, seed files, the launcher, requirements, README, VERSION; no
-tests, docs, STL, bytecode), then runs WiX (a dotnet tool) on installer/cutsheet.wxs and writes
-<out>/CutsheetGenerator-<version>.msi. One-time tool setup:
+tests, docs, STL, bytecode), then runs WiX (a dotnet tool) on installer/artframe.wxs and writes
+<out>/ArtFrameGenerator-<version>.msi. One-time tool setup:
   dotnet tool install --global wix --version 5.0.2
   wix extension add --global WixToolset.Util.wixext/5.0.2
 Exit codes: 0 built, 1 build failed, 2 bad version or WiX missing.
@@ -82,8 +82,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     staged = stage(APP, Path(args.stage))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    msi = out / ("CutsheetGenerator-%s.msi" % version)
-    cmd = [wix, "build", str(APP / "installer" / "cutsheet.wxs"), "-arch", "x64", "-ext", "WixToolset.Util.wixext",
+    msi = out / ("ArtFrameGenerator-%s.msi" % version)
+    cmd = [wix, "build", str(APP / "installer" / "artframe.wxs"), "-arch", "x64", "-ext", "WixToolset.Util.wixext",
            "-d", "StageDir=%s" % Path(args.stage), "-d", "Version=%s" % version, "-o", str(msi)]
     print("staged %d files; running wix build" % len(staged))
     rc = subprocess.run(cmd).returncode

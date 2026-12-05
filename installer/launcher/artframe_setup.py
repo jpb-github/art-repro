@@ -1,7 +1,7 @@
-"""Setup logic of the Cutsheet Generator launcher: choose a Python, build and check the private virtual environment.
+"""Setup logic of the Art Frame Generator launcher: choose a Python, build and check the private virtual environment.
 
 Standard library only (it runs with the system Python before any library is installed) and importable on any OS.
-The environment is built in place and a marker file (cutsheet_env.json) is written last, so an unfinished or failed build is
+The environment is built in place and a marker file (artframe_env.json) is written last, so an unfinished or failed build is
 never trusted: a folder without a valid marker counts as broken and is rebuilt. Two launches at once share one build
 through a lock file.
 """
@@ -17,7 +17,7 @@ from typing import Callable, Iterable, Literal
 
 MINIMUM = (3, 11)
 MAXIMUM = (3, 14)       # newest Python tested with PySide6; raise when a newer one is checked
-MARKER = "cutsheet_env.json"
+MARKER = "artframe_env.json"
 LOCK_STALE_SECONDS = 600     # a lock that was not refreshed for this long belongs to a dead launcher
 LOCK_WAIT_SECONDS = 1800
 PIP_TAIL_LINES = 15
@@ -84,7 +84,7 @@ def pick_python(found: Iterable[tuple[tuple[int, int], Path]]) -> tuple[tuple[in
     if good:
         return max(good, key=lambda item: item[0])
     names = ", ".join(sorted({"%d.%d" % tuple(v) for v, _ in found})) or "none"
-    raise SetupError("No supported Python found (found: %s). Cutsheet Generator needs Python %s: install it from python.org "
+    raise SetupError("No supported Python found (found: %s). Art Frame Generator needs Python %s: install it from python.org "
                      "and start the app again." % (names, _range_text()))
 
 
@@ -153,9 +153,9 @@ class _Lock:
                     continue
                 if not announced and self.on_wait:
                     announced = True
-                    self.on_wait("Another Cutsheet Generator setup is running; waiting for it to finish ...")
+                    self.on_wait("Another Art Frame Generator setup is running; waiting for it to finish ...")
                 if time.monotonic() > deadline:
-                    raise SetupError("Another Cutsheet Generator setup is still running. Close it and start the app again.")
+                    raise SetupError("Another Art Frame Generator setup is still running. Close it and start the app again.")
                 time.sleep(self.poll)
 
     def __exit__(self, *exc):

@@ -65,7 +65,7 @@ def child_env(work_dir: Path, extra: Mapping[str, str] | None = None) -> dict[st
     home = Path(work_dir) / ".home"
     home.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
-    env.pop("CUTSHEET_SKILLS", None)
+    env.pop("ARTFRAME_SKILLS", None)
     env.update(USERPROFILE=str(home), HOME=str(home), PYTHONUNBUFFERED="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env.update(extra or {})
     return env
@@ -173,7 +173,7 @@ def run_part(part: Part, params: Mapping[str, object], generators_dir: Path, *, 
     success (RunResult.cleanup() after the outputs are moved) and removed here when the run is not ok. A given work_dir
     is never removed. A fixed part (no script) raises ValueError."""
     own = work_dir is None
-    folder = Path(tempfile.mkdtemp(prefix="cutsheet_")) if own else Path(work_dir)
+    folder = Path(tempfile.mkdtemp(prefix="artframe_")) if own else Path(work_dir)
     try:
         inv = part.invocation(params, folder)
         result = run_invocation(inv, generators_dir, folder, python=python, cancel=cancel, timeout=timeout, on_line=on_line,

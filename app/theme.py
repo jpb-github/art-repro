@@ -1,4 +1,4 @@
-"""Visual theme of the Cutsheet Generator app: palette, fonts and the application style sheet.
+"""Visual theme of the Art Frame Generator app: palette, fonts and the application style sheet.
 
 Presentation only. Widgets keep their names, texts and signals; the style sheet picks them up by class, object name
 (card, partTitle, primary, ...) and dynamic properties (invalid). Fonts are the ones Windows 11 ships (Bahnschrift for
@@ -9,8 +9,8 @@ from pathlib import Path
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QWidget
 
-ICON_PATH = Path(__file__).resolve().parent / "assets" / "cutsheet.ico"
-APP_ID = "CutsheetRepro.CutsheetGenerator"
+ICON_PATH = Path(__file__).resolve().parent / "assets" / "artframe.ico"
+APP_ID = "ArtRepro.ArtFrameGenerator"
 CHEVRON = (Path(__file__).resolve().parent / "assets" / "chevron.svg").as_posix()      # the combo box arrow
 
 
@@ -76,10 +76,7 @@ QLabel#formSummary {{ color: {ERROR}; font-size: 9.5pt; }}
 QLabel#fieldLabel {{ color: {MUTED}; }}
 QLabel#fieldLetter, QLabel#fieldUnit {{ color: {MUTED}; }}
 
-/* ---- table of pieces (Drawer Blocks) ---- */
-QTableWidget#pieceTable {{ background: #fff; border: 1px solid {LINE}; border-radius: 5px; gridline-color: {LINE};
-                          selection-background-color: {ACCENT_TINT}; selection-color: {INK}; }}
-QTableWidget#pieceTable QHeaderView::section {{ background: {SLATE}; color: {SLATE_TEXT}; border: none; padding: 6px 8px; }}
+/* ---- summary line under a view ---- */
 QLabel#pieceTotal {{ color: {MUTED}; }}
 
 /* ---- list of swatches (Framed Art) ---- */

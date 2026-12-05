@@ -13,8 +13,8 @@ def test_window_has_its_tabs_and_nothing_to_save(tmp_path):
     QApplication.instance() or QApplication([])
     window = MainWindow(JobService(Cache(tmp_path / "cache")))
     try:
-        assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == ["Drawer Blocks", "Framed Art"]
-        assert window.windowTitle() == "Cutsheet Generator"
+        assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == ["Framed Art"]
+        assert window.windowTitle() == "Art Frame Generator"
         assert window.save_button.isEnabled() is False
         assert window.cache_label.text().startswith("Cache: ")
     finally:
