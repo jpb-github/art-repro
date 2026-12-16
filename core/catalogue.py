@@ -153,7 +153,8 @@ COLOR_KEYS = ("frame_color", "backing_color", "colors", "color_count", "color_vi
 
 
 # the parameters of printing the elements (core.printers); on the command line of the print files only
-PRINT_KEYS = ("print_method", "printer", "bed_width", "bed_depth")
+PRINT_KEYS = ("print_method", "printer", "bed_width", "bed_depth", "print_skin", "print_bottom", "print_border")
+LIGHT_KEYS = PRINT_KEYS[4:]                  # of the print method "inside lighting" only
 
 
 def paint_of(p: Mapping) -> dict | None:
@@ -294,11 +295,19 @@ def _print_params() -> tuple[Param, ...]:
     def side(name, label, short):
         return Param(name, label, "length", "300mm", min=50, max=1000, help="size of the bed of the custom printer", row="Bed",
                      short=short, when="printer=" + printers.CUSTOM)
+    def light(name, label, default, lo, hi, help, short):
+        return Param(name, label, "length", default, min=lo, max=hi, help=help, row="Lighting", short=short,
+                     when="print_method=" + printers.LIGHTING)
     return (Param("print_method", "Print method", "choice", printers.OPAQUE, choices=printers.METHODS,
-                  help="how the elements are printed; for inside lighting is to be designed"),
+                  help="opaque: solid elements; inside lighting: hollow, translucent elements with supports, for a light behind them "
+                       "(straight elements only)"),
             Param("printer", "Printer", "choice", printers.P1S, choices=(*printers.PRINTERS, printers.CUSTOM),
                   help="decides the size of the plates of the print files"),
-            side("bed_width", "Bed width", "W"), side("bed_depth", "Bed depth", "D"))
+            side("bed_width", "Bed width", "W"), side("bed_depth", "Bed depth", "D"),
+            light("print_skin", "Skin thickness", "1.2mm", 0.8, 3, "thickness of the walls and of the top of a hollow element", "Skin"),
+            light("print_bottom", "Bottom thickness", "2mm", 1, 5, "thickness of the floor of a hollow element, a ring with the middle open",
+                  "Bottom"),
+            light("print_border", "Border width", "5mm", 3, 15, "width of the floor ring, measured inwards from the outline", "Border"))
 
 
 def _frame_params() -> tuple[Param, ...]:
@@ -407,13 +416,20 @@ def _print_part() -> Part:
         shaped = "-%d" % p["shape_seed"] if p["shaping"] == "on" else ""
         stem = "Framed Art print %s seed %s-%d%s%s %s" % (_size(p, "width", "height"), _draws(p), p["top_seed"], curved, shaped,
                                                           printers.bed_of(p).short)
+        if p["print_method"] == printers.LIGHTING:
+            stem += " inside lighting"
         return (stem + (_color_suffix(p) if paint_of(p) is not None else ""),)
 
     def args(p, o):
         bed = printers.bed_of(p)
         sizes = zip(("--bed-width", "--bed-depth", "--keep-width", "--keep-depth"),
                     (bed.width, bed.depth, bed.keep_width, bed.keep_depth))
-        return (*_options(p, keys), *(text for flag, v in sizes for text in (flag, "%g" % v)), "--out", _out(o, names(p)[0]))
+        light = ()
+        if p["print_method"] == printers.LIGHTING:
+            light = ("--inside-lighting", *(text for flag, key in (("--light-skin", "print_skin"), ("--light-bottom", "print_bottom"),
+                                                                    ("--light-border", "print_border"))
+                                            for text in (flag, "%g" % length_mm(p[key]))))
+        return (*_options(p, keys), *(text for flag, v in sizes for text in (flag, "%g" % v)), *light, "--out", _out(o, names(p)[0]))
 
     return Part("framed_art_print", "Framed Art print files", "framed_art", "Wall art", _frame_params(), _SCRIPTS + "build_print.py",
                 cached=False, sections=FRAME_SECTIONS, _names=names, _args=args, _check=_check_frame_art)

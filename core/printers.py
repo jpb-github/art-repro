@@ -6,7 +6,7 @@ from typing import Mapping
 
 from core.params import length_mm
 
-OPAQUE, LIGHTING = "opaque", "inside lighting (later)"
+OPAQUE, LIGHTING = "opaque", "inside lighting"
 METHODS = (OPAQUE, LIGHTING)
 
 

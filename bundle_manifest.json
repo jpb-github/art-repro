@@ -1,7 +1,7 @@
 {
  "generators/FramedArt/skills/framed-art-generator/scripts/build_front_view.py": "76bcac3c903aa946444e1acf9818581bb9c52a76dd617047ebc9bc7249a2cfba",
  "generators/FramedArt/skills/framed-art-generator/scripts/build_model.py": "5362e4799b22c52bc874f1e1fca5f739d8b6e9f4e9ee8691b27faee36b45ec3a",
- "generators/FramedArt/skills/framed-art-generator/scripts/build_print.py": "1c2d57056ea80d64b7283737c28f10d08105fc335c4767423b0d94023444dc29",
+ "generators/FramedArt/skills/framed-art-generator/scripts/build_print.py": "bc644174ad7482f05e7cbce898a9c832c3e171bcdb655c71c3f470380881cb68",
  "generators/FramedArt/skills/framed-art-generator/scripts/f01_rules.py": "8e2d9a9f8ea436671505bca69cff30886169f0f902393f87a3e2a2c928b529b6",
  "generators/FramedArt/skills/framed-art-generator/scripts/f02_contour.py": "1d88e07574ff174531025819e39ce17200ded633301a7ade6f67f6b4520f6057",
  "generators/FramedArt/skills/framed-art-generator/scripts/f03_paving.py": "b25d087cc147134ff71ca84e15a049fa87cb467f40f3eaa38ec3f6a8f28739cc",
@@ -16,6 +16,9 @@
  "generators/FramedArt/skills/framed-art-generator/scripts/f12_colors.py": "6bfa36ffbcabe1088ca0513b38e7441d7a4ba4f41dd4d0bd5c404e3d352d14bb",
  "generators/FramedArt/skills/framed-art-generator/scripts/f13_shaping.py": "4b0704d30aba4f9ce820ea74a9378c3bb55cb093915867b36886312bdf16167c",
  "generators/FramedArt/skills/framed-art-generator/scripts/f14_waisting.py": "071fed664f44837a39de61a14ccaa9b805fcdfb9cd0addff792c755764fc6db9",
- "generators/FramedArt/skills/framed-art-generator/scripts/f15_engrave.py": "ea3f8caf755488ee07f8631b28c12b559a522eceb9eece9087f37131afaa89fc",
- "generators/FramedArt/skills/framed-art-generator/scripts/f16_plates.py": "9d3f225ce5425eb05f5e276f74c2b9e7ff22a43255609b6c902d66aadee4662a"
+ "generators/FramedArt/skills/framed-art-generator/scripts/f15_engrave.py": "87fc1c928189bf612252b155c50e7c989247184dfd2672bbec46997a9d455f11",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f16_plates.py": "9d3f225ce5425eb05f5e276f74c2b9e7ff22a43255609b6c902d66aadee4662a",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f17_hollow.py": "44e0b826a10c5964509f094af5d509fa0a78baac33ecaad33f5249b4d44f6297",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f18_support.py": "d284a2c3618f15bcd2c15340178bc54f4fa6827c88edb835a95653d117645184",
+ "generators/FramedArt/skills/framed-art-generator/scripts/f19_lighting.py": "52754f686d2a544fdc43eb5805f941bc8c445140b58494230b42dddc66107cea"
 }

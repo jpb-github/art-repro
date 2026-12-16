@@ -10,6 +10,7 @@ from typing import Mapping
 from core.catalogue import get_part, paint_of
 from core.printers import OPAQUE
 
+
 SVG, LIST, MATCH, MODEL, PRINT = "svg", "list", "match", "model", "print"
 CHOICES = ((SVG, "2D map (SVG)"), (LIST, "Element list with colors (CSV)"), (MATCH, "Color match file (Excel)"),
            (MODEL, "Full 3D model (STEP)"), (PRINT, "Print files (STEP plates)"))
@@ -29,8 +30,10 @@ def colors_missing(params: Mapping) -> str:
 
 def print_missing(params: Mapping) -> str:
     """Why the print files cannot be made; "" when they can."""
-    if params["print_method"] != OPAQUE:
-        return "Printing for inside lighting is to be designed: for print files choose the opaque method in Fabrication."
+    if params["print_method"] == OPAQUE:
+        return ""
+    if params["curving"] == "on" or params["shaping"] == "on":
+        return "Printing for inside lighting needs straight elements: switch curving and shaping off."
     return ""
 
 

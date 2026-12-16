@@ -106,16 +106,21 @@ def test_print_files_follow_the_method_of_the_fabrication_group(qapp):
     assert first.boxes[PRINT].isEnabled() and not first.boxes[PRINT].isChecked()
     first.boxes[PRINT].setChecked(True)
     first.accept()
-    lighting = params(print_method="inside lighting (later)")
-    other = GenerateDialog(lighting)
+    lighting = params(print_method="inside lighting")
+    straight = GenerateDialog(lighting)
+    assert straight.boxes[PRINT].isEnabled()                                      # straight elements: inside lighting prints
+    bent = params(print_method="inside lighting", curving="on")
+    other = GenerateDialog(bent)
     assert not other.boxes[PRINT].isEnabled() and other.chosen() == (SVG, MODEL)
-    assert "Fabrication" in other.note.text() and other.note.isVisibleTo(other)
+    assert "straight" in other.note.text() and other.note.isVisibleTo(other)
     other.accept()
     assert GenerateDialog(p).chosen() == (SVG, MODEL, PRINT)
     run, keep, _ = plan(p, (SVG, PRINT))
     assert [r.key for r in run] == ["framed_art_front", "framed_art_print"]
     assert keep["framed_art_print"] == run[1].output_names(p)
-    assert plan(lighting, (PRINT,)) == ((), {}, "")
+    assert plan(bent, (PRINT,)) == ((), {}, "")
+    lit_run, lit_keep, _ = plan(lighting, (PRINT,))
+    assert [r.key for r in lit_run] == ["framed_art_print"] and lit_keep["framed_art_print"][0].endswith("inside lighting")
 
 
 # ---- saving a set ----

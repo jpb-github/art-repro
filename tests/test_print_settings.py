@@ -42,7 +42,7 @@ def test_a_custom_bed_has_limits_and_a_listed_printer_ignores_what_was_typed(val
 def test_the_print_settings_change_no_name_and_no_command_line():
     for key in ("framed_art_front", "framed_art_model"):
         part = get_part(key)
-        plain, other = part.normalise({}), part.normalise({"print_method": "inside lighting (later)", "printer": "custom",
+        plain, other = part.normalise({}), part.normalise({"print_method": "inside lighting", "printer": "custom",
                                                            "bed_width": "500"})
         assert part.output_names(plain) == part.output_names(other)
         assert part.invocation(plain, Path("x")).args == part.invocation(other, Path("x")).args
@@ -57,3 +57,43 @@ def test_the_custom_bed_shows_only_for_custom_and_the_settings_are_remembered(qa
     form.set_value("bed_depth", "180")
     again = FramedArtTab().form.params()
     assert (again["printer"], again["bed_depth"]) == ("custom", "180mm")
+
+
+def test_the_lighting_settings_show_only_for_inside_lighting_and_have_limits(qapp):
+    normalise = get_part("framed_art_print").normalise
+    plain = normalise({})
+    assert (plain["print_skin"], plain["print_bottom"], plain["print_border"]) == ("1.2mm", "2mm", "5mm")
+    assert normalise({"print_skin": "2"}) == plain                      # ignored with the opaque method
+    lit = normalise({"print_method": "inside lighting", "print_skin": "1.6", "print_border": "8mm"})
+    assert (lit["print_skin"], lit["print_bottom"], lit["print_border"]) == ("1.6mm", "2mm", "8mm")
+    for key, value in (("print_skin", "0.5"), ("print_skin", "4"), ("print_bottom", "6"), ("print_border", "2"), ("print_border", "16")):
+        with pytest.raises(ParamError) as e:
+            normalise({"print_method": "inside lighting", key: value})
+        assert e.value.param == key
+    form = FramedArtTab().form
+    form.set_open("Fabrication", True)
+    assert not form.line_visible("Lighting")
+    form.set_value("print_method", "inside lighting")
+    assert form.line_visible("Lighting")
+    form.set_value("print_skin", "1.5")
+    assert FramedArtTab().form.params()["print_skin"] == "1.5mm"
+
+
+def test_the_opaque_print_keeps_its_name_and_command_line_and_lighting_adds_its_own():
+    part = get_part("framed_art_print")
+    plain, lit = part.normalise({}), part.normalise({"print_method": "inside lighting", "print_skin": "1.5"})
+    assert "--inside-lighting" not in part.invocation(plain, Path("x")).args
+    assert part.output_names(lit)[0] == part.output_names(plain)[0] + " inside lighting"
+    args = part.invocation(lit, Path("x")).args
+    at = args.index("--inside-lighting")
+    assert args[at:at + 7] == ("--inside-lighting", "--light-skin", "1.5", "--light-bottom", "2", "--light-border", "5")
+
+
+def test_inside_lighting_needs_straight_elements():
+    from app import outputs
+    part = get_part("framed_art_print")
+    assert outputs.print_missing(part.normalise({"print_method": "inside lighting", "curving": "off", "shaping": "off"})) == ""
+    for key in ("curving", "shaping"):
+        why = outputs.print_missing(part.normalise({"print_method": "inside lighting", key: "on"}))
+        assert "straight" in why
+    assert outputs.print_missing(part.normalise({"curving": "on"})) == ""            # opaque is not concerned

@@ -66,7 +66,7 @@ Switch **Colors** on, then choose the number of colors (1 to 6), a vividness, a 
 
 ### 7. Choose how to print
 
-In **Fabrication**, choose the print method and the printer: Bambu Lab P1S, Anycubic Kobra 3 Max, or a custom bed size. Printing for inside lighting is not available yet.
+In **Fabrication**, choose the print method and the printer: Bambu Lab P1S, Anycubic Kobra 3 Max, or a custom bed size. With **inside lighting**, the elements are printed hollow in a translucent filament, so a light behind the backing shines through them. Three more settings appear: the **skin thickness** of the walls and top (1.2 mm), the **bottom thickness** of the floor (2 mm) and the **border width** of the floor ring round the open middle (5 mm). Each element comes with a removable tree-like support that stands in the opening and is pulled out downwards: switch your slicer's own supports off, and keep each element and its support together. This works for straight elements only: switch curving and shaping off. Funnel and tube cluster tops, and any element that cannot be hollowed, are left out and listed in `plates.csv`.
 
 ### 8. Generate the files
 
@@ -76,11 +76,11 @@ Press **Generate**, tick what you want and choose a folder.
 |------|--------|-----|
 | 2D map | SVG, true size | Black and white drawing with numbered elements, to print and lay out on the backing |
 | Full 3D model | STEP | Frame, backing and every element, for CAD or your slicer |
-| Print files | A folder of STEP plates | The elements for opaque printing, one color per plate, with `plates.csv` saying where each one is |
+| Print files | A folder of STEP plates | The elements for opaque printing or, for inside lighting, hollow with their supports; one color per plate, with `plates.csv` saying where each one is |
 | Element list with colors | CSV | Which filament each element is printed in (needs colors on) |
 | Color match file | Excel | Real filaments close to your colors, by manufacturer (needs colors on) |
 
-On the plates, the elements stand on their foot, at least 5 mm apart, and cover at most 80 % of the bed. Each has its number from the 2D map engraved underneath. An element that cannot be printed or engraved is listed in `plates.csv` with the reason. Supports and slicing settings are up to your slicer.
+On the plates, the elements stand on their foot, at least 5 mm apart, and cover at most 80 % of the bed. Each has its number from the 2D map engraved underneath (for inside lighting, on the floor ring, which needs a border of about 4.8 mm for digits of 3 mm). An element that cannot be printed or engraved is listed in `plates.csv` with the reason. Slicing settings are up to your slicer.
 
 The color letters on the map match those in the lists and plate names. Large designs with complex tops can take a few minutes to build and produce files of 100 MB or more. **Cancel** stops the work without saving anything, and **Save again** saves the last result to another folder.
 
