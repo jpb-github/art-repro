@@ -125,66 +125,79 @@ def engrave(shape, element, moved=None) -> tuple:
     return shape, CUT_FAILED
 
 
-# ---- the number on the floor ring of a hollow element (f17_hollow.py) ----
+# ---- the number cut out of the plate of a support (f18_support.py) ----
 
-RING_MARGIN = 0.3                 # mm, kept between the number and the edge of the ring on both sides
-ALONG = 0.5                       # mm, between the places tried along the ring
-NO_RING_ROOM = "no room for the number on the floor ring"
-
-
-def _clear(poly, points):
-    import numpy as np
-    from f18_support import clearance
-
-    return np.concatenate([clearance(poly, points[i:i + 2000]) for i in range(0, len(points), 2000)])
+EDGE = 1.0                        # mm, kept between the number and the edge of the plate
+AROUND_TRUNK = 0.8                # mm, kept between the number and a trunk's foot
+STEP = 0.5                        # mm, grid of the places tried
+NO_PLATE_ROOM = "no room for the number on the support plate"
 
 
-def _turned(rects, quarter: int):
-    """The rectangles mirrored (to read when the element is turned over) and, for quarter = 1, turned a quarter."""
+def _loops(segments: str, x: float, y: float, width: float, height: float, s: float) -> list:
+    """The empty insides of the closed loops of a digit (of 0, 4, 6, 8, 9): cut out too, else they would stay as loose bits."""
+    middle = y + height / 2
+    found = []
+    if set("abfg") <= set(segments):
+        found.append((x + s, middle + s / 2, x + width - s, y + height - s))
+    if set("cdeg") <= set(segments):
+        found.append((x + s, y + s, x + width - s, middle - s / 2))
+    return found
+
+
+def plate_rects(number: int, height: float, quarter: int) -> list:
+    """The rectangles to cut out round the origin: the digits and the insides of their loops, mirrored as the number under the foot
+    is (it reads normally when the plate is looked at from below), and for quarter = 1 turned a quarter."""
+    text = str(number)
+    s, width, gap, total, tall = _sizes(text, height)
+    x, y = -total / 2, -tall / 2
+    rects = []
+    for i, c in enumerate(text):
+        left = x + i * (width + gap)
+        rects += _digit(SEGMENTS[c], left, y + 2 * s, width, height, s) + _loops(SEGMENTS[c], left, y + 2 * s, width, height, s)
     mirrored = [(-x1, y0, -x0, y1) for x0, y0, x1, y1 in rects]
     return mirrored if not quarter else [(-y1, x0, -y0, x1) for x0, y0, x1, y1 in mirrored]
 
 
-def _edges(rects):
-    """Points on the edges of the rectangles, every 0.3 mm or less."""
+def plate_places(number: int, plate, feet):
+    """The rectangles of the number on the plate (a wire; feet: (x, y, radius) of the trunks standing on it): the tallest digits that
+    fit (3 to 8 mm, upright or turned a quarter), as near the middle as may be; None when there is no room."""
     import numpy as np
+    from f18_support import clearance, sampled
 
-    points = []
-    for a, b, c, d in rects:
-        for t in np.linspace(0, 1, max(2, math.ceil(max(c - a, d - b) / 0.3) + 1)):
-            points += [(a + t * (c - a), b), (a + t * (c - a), d), (a, b + t * (d - b)), (c, b + t * (d - b))]
-    return np.array(points)
-
-
-def ring_places(number: int, outline, hole, near, border: float):
-    """The rectangles of the number on the floor ring, in the coordinates the solids are built in: the tallest digits that fit
-    (3 to 8 mm, an upright or a turned number), at the place nearest `near` of those tried along the middle of the ring; None when
-    there is no room. A ring needs to be about 4.8 mm wide for digits of 3 mm and their bar."""
-    import numpy as np
-    from f17_hollow import inset
-    from f18_support import sampled
-
-    outer, inner = sampled(outline, 400), sampled(hole, 400)
-    centres = []
-    for share in (0.5, 0.5 - RING_MARGIN / border, 0.5 + RING_MARGIN / border):
-        line = inset(outline, share * border)
-        if line is not None:
-            n = max(8, int(line.Length() / ALONG))
-            centres += [(p.x, p.y) for p in (line.positionAt(i / n) for i in range(n))]
-    if not centres:
+    box = plate.BoundingBox()
+    xs, ys = np.arange(box.xmin, box.xmax + STEP, STEP), np.arange(box.ymin, box.ymax + STEP, STEP)
+    nodes = np.array([(x, y) for x in xs for y in ys])
+    edge = sampled(plate, 300)
+    ok = np.concatenate([clearance(edge, nodes[i:i + 2000]) for i in range(0, len(nodes), 2000)]) > EDGE + STEP
+    for fx, fy, r in feet:
+        ok &= np.hypot(nodes[:, 0] - fx, nodes[:, 1] - fy) > r + AROUND_TRUNK + STEP
+    mask = ok.reshape(len(xs), len(ys))
+    if not mask.any():
         return None
-    centres = np.array(centres)
-    order = np.argsort(((centres - np.asarray(near)) ** 2).sum(1))
+    middle = (box.xmin + box.xmax) / 2, (box.ymin + box.ymax) / 2
 
     def fits(height: float, quarter: int):
-        rects = _turned(_rects(str(number), height)[1], quarter)
-        edge = _edges(rects)
-        for k in order[:200 if len(order) > 200 else len(order)]:
-            pts = edge + centres[k]
-            if _clear(outer, pts).min() > RING_MARGIN and _clear(inner, pts).max() < -RING_MARGIN:
-                cx, cy = centres[k]
-                return [(a + cx, b + cy, c + cx, d + cy) for a, b, c, d in rects]
-        return None
+        rects = plate_rects(number, height, quarter)
+        offsets = set()
+        for a, b, c, d in rects:
+            for i in range(math.floor(a / STEP), math.ceil(c / STEP) + 1):
+                for j in range(math.floor(b / STEP), math.ceil(d / STEP) + 1):
+                    offsets.add((i, j))
+        good = np.ones(mask.shape, bool)
+        for i, j in offsets:
+            moved = np.zeros(mask.shape, bool)
+            src = mask[max(i, 0):mask.shape[0] + min(i, 0), max(j, 0):mask.shape[1] + min(j, 0)]
+            moved[max(-i, 0):max(-i, 0) + src.shape[0], max(-j, 0):max(-j, 0) + src.shape[1]] = src
+            good &= moved
+            if not good.any():
+                return None
+        found = np.argwhere(good)
+        if not len(found):
+            return None
+        d = (xs[0] + found[:, 0] * STEP - middle[0]) ** 2 + (ys[0] + found[:, 1] * STEP - middle[1]) ** 2
+        cx, cy = found[int(d.argmin())]
+        cx, cy = xs[0] + cx * STEP, ys[0] + cy * STEP
+        return [(a + cx, b + cy, c + cx, d + cy) for a, b, c, d in rects]
 
     best, height = None, LOWEST
     while height <= HIGHEST + 1e-9:
@@ -194,16 +207,3 @@ def ring_places(number: int, outline, hole, near, border: float):
         best = found[0]
         height += 0.5
     return best
-
-
-def engrave_ring(shape, element, outline, hole, border: float) -> tuple:
-    """(shape, why not): the hollow element with its number cut into the floor ring and "", or the shape as it was and the reason."""
-    if element.height < max(LOW, FLAT):
-        return shape, TOO_LOW
-    rects = ring_places(element.number, outline, hole, (element.label[0], -element.label[1]), border)
-    if rects is None:
-        return shape, NO_RING_ROOM
-    cut = _cut(shape.Solids()[0], _tool(rects))
-    if cut is not None and survives(cut):
-        return cut, ""
-    return shape, CUT_FAILED

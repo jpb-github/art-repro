@@ -64,7 +64,7 @@ A tree made of one piece, all of it inside the opening so that it pulls out stra
 - The outer 4 to 5 mm of the ceiling rests on the wall and needs no tips, so the tips only cover the opening.
 - Greedy merging from the top down, branches at most 40 degrees from vertical, thickness grows with the number of tips carried
   (twigs 1.4 mm, trunk up to 5 mm).
-- A thin base plate (0.8 mm) with two openings and a bar between them, to take hold of; it stays 1 mm from the edge of the opening.
+- A thin base plate (0.8 mm), 1 mm from the edge of the opening, with the number of the element cut right through it (changed 2026-12-16, asked by the user: the supports come out easily, so no grip holes). Digits 3 to 8 mm, mirrored to read from below, insides of loops cut too, clear of the trunks and of a 1 mm edge; when there is no room the number is left out and listed.
 - Checks: valid solid, no overlap with the shell, a gap of 0.14 to 0.23 mm, farthest unsupported span (reported).
 - No rails (hard to remove in the test).
 
@@ -73,8 +73,7 @@ A tree made of one piece, all of it inside the opening so that it pulls out stra
 - The footprint of an element is the shell's; the support lies inside it, so the arrangement is that of the opaque method.
 - Shell and support always sit on the same plate, at the same place and rotation.
 - The folder, file and part names carry "inside lighting" after the printer, so both methods can sit side by side.
-- A support has no number; the shell has its number engraved in the bottom ring, 0.4 mm deep, in the border (the border must
-  be at least 4 mm wide for 3 mm digits; else not engraved and listed, as before).
+- The shell has no number (changed 2026-12-16): the number is cut out of the plate of its support, so the pair stays recognisable.
 - `plates.csv` gains: method, minimum skin, tips, support volume, and for a left-out element its reason.
 
 ### Parts and code

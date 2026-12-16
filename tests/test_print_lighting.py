@@ -1,4 +1,4 @@
-"""Print files for inside lighting: the number on the floor ring and the generator run for real, the plates read back."""
+"""Print files for inside lighting: the number cut out of the support plate and the generator run for real, the plates read back."""
 import csv
 import subprocess
 import sys
@@ -17,43 +17,43 @@ SCRIPTS = ROOT / "generators" / "FramedArt" / "skills" / "framed-art-generator" 
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from f08_shapes import prism, volume_of, wire_of  # noqa: E402
-from f15_engrave import DEPTH, NO_RING_ROOM, engrave_ring, ring_places  # noqa: E402
-from f17_hollow import hollow  # noqa: E402
-from test_engraving import area_of, square  # noqa: E402
-from test_hollow import blob, flat  # noqa: E402
+from f08_shapes import volume_of  # noqa: E402
+from f15_engrave import NO_PLATE_ROOM, plate_places, plate_rects  # noqa: E402
+from f17_hollow import hollow, inset  # noqa: E402
+from f18_support import support  # noqa: E402
+from test_hollow import flat  # noqa: E402
 
 PART = get_part("framed_art_print")
 BASE = {"seed": "3", "paving_seed": "4", "map_seed": "5", "cells": "14", "print_method": "inside lighting"}
 
 
-def element_on(side, height, number=7):
-    e = square(number, side, height, at=(0.0, 0.0))
-    return e
-
-
-def test_the_number_is_cut_into_the_floor_ring_only():
+def test_the_number_is_cut_out_of_the_support_plate_only():
     solid, wire = flat(38, 25)
     done = hollow(solid, wire)
-    e = element_on(38, 25, number=48)
-    rects = ring_places(48, wire, done.hole, (0, 0), done.border)
-    assert rects is not None
-    cut, why = engrave_ring(done.shell, e, wire, done.hole, done.border)
-    assert why == "" and cut.isValid() and len(cut.Solids()) == 1
-    assert volume_of(done.shell) - volume_of(cut) == pytest.approx(area_of(rects) * DEPTH, rel=0.03)
-    for x0, y0, x1, y1 in rects:                                                     # on the ring: outside the opening, inside the outline
-        assert max(abs(x0), abs(x1), abs(y0), abs(y1)) <= 19 - 0.4
-        assert not (abs(x0) < 14 and abs(x1) < 14 and abs(y0) < 14 and abs(y1) < 14)
-    bottom = cut.BoundingBox()
-    assert bottom.zmin == pytest.approx(0) and bottom.zmax == pytest.approx(25)
+    plain, numbered = support(done), support(done, number=48)
+    assert numbered.engraving == "" and plain.engraving == ""
+    held = numbered.support
+    assert held.isValid() and len(held.Solids()) == 1
+    lost = plain.volume - numbered.volume
+    assert 5 < lost < 60                                                       # a few mm2 of a 0.8 mm plate
+    box, ref = held.BoundingBox(), plain.support.BoundingBox()
+    assert (box.xmin, box.xmax, box.ymin, box.ymax, box.zmax) == pytest.approx((ref.xmin, ref.xmax, ref.ymin, ref.ymax, ref.zmax))
+    assert numbered.tips == plain.tips and held.distance(done.shell) > 0.1
+    assert len(plate_places(48, inset(done.hole, 1.0), [])) >= 10              # strokes and the insides of the loops of the 8
 
 
-def test_a_ring_too_narrow_for_digits_of_3_mm_leaves_the_number_out():
-    wire = wire_of(blob(20))                                    # a ring of the same width all round (a square's corners are wider)
-    solid = prism(wire, 25)
-    done = hollow(solid, wire, border=3.0)
-    cut, why = engrave_ring(done.shell, element_on(38, 25, number=148), wire, done.hole, done.border)
-    assert why == NO_RING_ROOM and cut is done.shell
+def test_the_insides_of_loops_are_cut_out_too():
+    flat_digits = plate_rects(8, 3.0, 0)
+    inside = [r for r in flat_digits if (r[2] - r[0]) < 1.0 and (r[3] - r[1]) < 1.0]
+    assert len(inside) == 2                                                    # the two eyes of the 8: loose bits otherwise
+    assert len(plate_rects(1, 3.0, 0)) == 2 and len(plate_rects(7, 3.0, 0)) == 3
+
+
+def test_a_plate_without_room_keeps_the_number_out_and_still_builds():
+    solid, wire = flat(14, 20)
+    done = hollow(solid, wire, border=4.5)
+    held = support(done, number=148)
+    assert held.engraving == NO_PLATE_ROOM and held.support.isValid()
 
 
 class Lit:

@@ -1,7 +1,7 @@
 """The support of the top of a hollow element (f17_hollow.py): a tree of one piece that stands in the opening of the floor and is
 pulled out downwards.
 
-A thin plate lies on the bed inside the opening (with two holes to take hold of it), trunks rise from it and branch, at most
+A thin plate lies on the bed inside the opening (the number of the element cut right through it), trunks rise from it and branch, at most
 `angle` degrees from vertical, towards thin tips that stop `gap` under the ceiling, so the print never fuses to them. The outer
 4 to 5 mm of the ceiling rests on the wall; the tips only cover the opening. A ring of tips and a hexagonal grid inside it, one
 under every low point of the ceiling (the bottom of a dish bowl), branches joined from the nearest pair upwards, balls at the
@@ -53,6 +53,7 @@ class Supported:
     farthest: float               # the widest stretch of ceiling with no tip or wall within it, mm
     volume: float                 # mm3
     spacing: float                # the one used
+    engraving: str = ""           # why the number is not cut out of the plate, "" when it is
 
 
 # ---- polygons ----
@@ -211,37 +212,35 @@ def tree(area, ceiling, s: Settings, spacing: float):
     return segments, tips, len(nodes)
 
 
-def handled(plate, segments, s: Settings):
-    """The plate with two openings and a bar between them, where no trunk stands: something to take hold of."""
+def numbered(plate, base, segments, s: Settings, number) -> tuple:
+    """(plate, why not): the plate with the number cut right through it where no trunk stands and there is room, and "". The number
+    tells which element the support belongs to when it has been pulled out; reading from below it is the right way round."""
     import cadquery as cq
+    from f15_engrave import CUT_FAILED, NO_PLATE_ROOM, plate_places
 
-    feet = [(np.array(low[:2]), rl) for _, _, low, rl in segments if low[2] < s.plate]
-    b = plate.BoundingBox()
-    middle = np.array(((b.xmin + b.xmax) / 2, (b.ymin + b.ymax) / 2))
-    full = volume_of(plate)
-    for radius in (2.2, 1.8, 1.5):
-        for away in (0, 2, 4, 6, 8):
-            for k in range(8 if away else 1):
-                c = middle + away * np.array((math.cos(k * math.pi / 4), math.sin(k * math.pi / 4)))
-                for turn in (0, 45, 90, 135):
-                    u = np.array((math.cos(math.radians(turn)), math.sin(math.radians(turn))))
-                    holes = [c + side * (radius + 1.0) * u for side in (-1, 1)]
-                    if any(np.linalg.norm(h - f) < radius + r + 0.6 for h in holes for f, r in feet):
-                        continue
-                    tools = [cq.Solid.makeCylinder(radius, s.plate + 2, cq.Vector(float(h[0]), float(h[1]), -1)) for h in holes]
-                    out = plate.cut(*tools).Solids()
-                    if len(out) == 1 and full - volume_of(out[0]) > 1.98 * math.pi * radius ** 2 * s.plate:
-                        return out[0]
-    return plate
+    if number is None:
+        return plate, ""
+    feet = [(float(low[0]), float(low[1]), rl) for _, _, low, rl in segments if low[2] < s.plate + 0.5]
+    rects = plate_places(number, base, feet)
+    if rects is None:
+        return plate, NO_PLATE_ROOM
+    tools = [cq.Solid.makeBox(x1 - x0, y1 - y0, s.plate + 1.3, cq.Vector(x0, y0, -1.0)) for x0, y0, x1, y1 in rects]
+    try:
+        left = plate.cut(*tools).Solids()
+    except Exception:
+        return plate, CUT_FAILED
+    if len(left) != 1 or not left[0].isValid() or not 0 < volume_of(left[0]) < volume_of(plate):
+        return plate, CUT_FAILED
+    return left[0], ""
 
 
-def solid_of_tree(segments, base_wire, s: Settings, swell: float):
+def solid_of_tree(segments, plate, s: Settings, swell: float):
     import cadquery as cq
 
     def circle(p, r):
         return cq.Wire.assembleEdges([cq.Edge.makeCircle(r, cq.Vector(*p), cq.Vector(0, 0, 1))])
 
-    parts = [handled(prism(base_wire, s.plate), segments, s)]
+    parts = [plate]
     joints = {}
     for top, rt, low, rl in segments:
         top, low = tuple(map(float, top)), tuple(map(float, low))
@@ -274,8 +273,8 @@ def widest_unsupported(inner, ceiling, tips) -> float:
     return float(np.minimum(d, to_tip).max())
 
 
-def support(hollowed, s: Settings = Settings()) -> Supported:
-    """The support of a Hollowed (f17_hollow), or NoSupport."""
+def support(hollowed, s: Settings = Settings(), number=None) -> Supported:
+    """The support of a Hollowed (f17_hollow), or NoSupport. number: of the element, cut out of the plate when given."""
     import cadquery as cq
 
     base = inset(hollowed.hole, s.clear)
@@ -291,9 +290,10 @@ def support(hollowed, s: Settings = Settings()) -> Supported:
         segments, tips, trunks = tree(area, ceiling, s, spacing)
         if not tips:
             raise NoSupport(NO_TREE)
+        plate, why = numbered(prism(base, s.plate), base, segments, s, number)
         for swell in SWELLS:
             try:
-                found = solid_of_tree(segments, base, s, swell)
+                found = solid_of_tree(segments, plate, s, swell)
             except Exception:
                 continue
             made = mended(found[0]) if len(found) == 1 and found[0].isValid() else None
@@ -308,5 +308,5 @@ def support(hollowed, s: Settings = Settings()) -> Supported:
                 last = OUTSIDE
                 continue
             return Supported(made, len(tips), trunks, round(widest_unsupported(hollowed.inner, ceiling, tips), 1),
-                             volume_of(made), spacing)
+                             volume_of(made), spacing, why)
     raise NoSupport(last)

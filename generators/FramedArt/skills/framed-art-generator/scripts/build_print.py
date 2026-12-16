@@ -5,8 +5,8 @@ Usage: python build_print.py <the arguments of build_model.py, without --out> --
        --keep-depth 28 [--inside-lighting --light-skin 1.2 --light-bottom 2 --light-border 5] --out "folder"
 
 With --inside-lighting (straight elements only: curving and shaping off) every element is hollow, with a floor ring round an
-opening, its number cut into the ring (f15_engrave.py), and comes with its support, a second solid "Element NN support" that
-stands in the opening and is pulled out downwards (f17_hollow.py, f18_support.py, f19_lighting.py). The funnel and the tube
+opening, and comes with its support, a second solid "Element NN support" that stands in the opening and is pulled out
+downwards, its number cut out of the plate of the support (f17_hollow.py, f18_support.py, f19_lighting.py). The funnel and the tube
 cluster tops are left out and listed, as is any element that cannot be hollowed or supported.
 
 The elements are the solids of the 3D model (top shapes, curving, shaping), standing on their foot, each with its number engraved
