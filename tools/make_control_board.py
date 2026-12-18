@@ -69,7 +69,7 @@ part("U1", "DIP-14", "74AHCT125",
 LEFT = ["TX", "RX", "IO1", "IO2", "IO3", "IO4", "IO5", "IO6", "IO7"]
 RIGHT = ["5V", "GND", "3V3", "IO13", "IO12", "IO11", "IO10", "IO9", "IO8"]
 S3_NETS = {"IO1": "LED1", "IO2": "LED2", "IO4": "LED3", "IO5": "LED4", "IO7": "MIC_SD", "IO8": "MIC_WS",
-           "IO9": "MIC_SCK", "5V": "S3_5V", "3V3": "3V3", "GND": "GND"}
+           "IO9": "MIC_SCK", "IO6": "BTN", "5V": "S3_5V", "3V3": "3V3", "GND": "GND"}
 part("U2", "ESP32-S3_SuperMini", "ESP32-S3",
      [(i + 1, name, 58.42 if i < 9 else 73.66, 2.54 + 2.54 * (i % 9), 1.8, 1.0, S3_NETS.get(name, ""))
       for i, name in enumerate(LEFT + RIGHT)])
@@ -82,6 +82,15 @@ MIC_PINS = [("SCK", "MIC_SCK"), ("WS", "MIC_WS"), ("L/R", "GND"), ("SD", "MIC_SD
 part("MK1", "INMP441_ROUND_14", "INMP441",
      [(i + 1, name, MIC_X + 2.54 * (i % 3 - 1), MIC_Y + (-3.81 if i < 3 else 3.81), 1.7, 1.0, net)
       for i, (name, net) in enumerate(MIC_PINS)])
+
+# the button, GPIO6 to ground (WLED "pushbutton"): a 6 mm switch on the board and, in parallel, a terminal for one on
+# the frame; 10 k to 3.3 V and 100 nF against noise on a long wire
+part("SW1", "SW_PUSH_6mm", "BUTTON",
+     [(1, "1", 83.75, 37.75, 2.0, 1.1, "BTN"), (2, "1", 90.25, 37.75, 2.0, 1.1, "BTN"),
+      (3, "2", 83.75, 42.25, 2.0, 1.1, "GND"), (4, "2", 90.25, 42.25, 2.0, 1.1, "GND")])
+part("J6", "TERMINAL_2P_5.08", "BUTTON", [(1, "B", 84.46, 52.0, 2.5, 1.3, "BTN"), (2, "GND", 89.54, 52.0, 2.5, 1.3, "GND")])
+two("R9", "R_AXIAL_P10.16", "10K", ("1", 81.92, 65.5, "3V3"), ("2", 92.08, 65.5, "BTN"), 1.6, 0.8)
+two("C3", "C_DISC_P5.08", "100nF", ("1", 84.46, 60.5, "BTN"), ("2", 89.54, 60.5, "GND"), 1.6, 0.8)
 
 HOLES = [(4.0, 4.0), (W - 4, 4.0), (4.0, H - 4), (W - 4, H - 4)]     # M3
 FUSE_PEGS = [(cx - 5.08, (FUSE_TOP + FUSE_BOTTOM) / 2) for cx in CHANNELS]
@@ -207,7 +216,9 @@ def autoroute():
         route("Y%d" % n, 0.4, [point("U1", [3, 6, 8, 11][n - 1]), point("R%d" % n, 1)])
     for net, s3, mic in (("MIC_SD", 9, 4), ("MIC_WS", 18, 2), ("MIC_SCK", 17, 1)):
         route(net, 0.4, [point("U2", s3), point("MK1", mic)])
-    route("3V3", 0.6, [point("U2", 12), point("MK1", 5)])
+    route("BTN", 0.4, [point("U2", 8), point("SW1", 1), point("SW1", 2), point("J6", 1), point("R9", 2),
+                       point("C3", 1)])
+    route("3V3", 0.6, [point("U2", 12), point("MK1", 5), point("R9", 1)])
     # the small 5 V loads: U1 with its capacitor, and the diode, from the input's capacitor
     route("5V", 0.8, [point("C1", 1), point("C2", 1), point("U1", 14), point("D1", 2)])
 
@@ -266,6 +277,11 @@ def outline_of(ref):
                 line(TOP_SILK, [(41.1, 6.4), (41.1, 7.2), (42.7, 7.2), (42.7, 6.4)])]
     if ref == "U2":
         return [box(TOP_SILK, x - 9.0, 0.6, x + 9.0, 24.1), box(TOP_SILK, x - 4.5, 0.6, x + 4.5, 5.5)]
+    if ref == "J6":
+        return [box(TOP_SILK, x - 5.2, y - 5.0, x + 5.2, y + 5.0)]
+    if ref == "SW1":
+        ring = [(x + 1.75 * math.cos(a * math.pi / 12), y + 1.75 * math.sin(a * math.pi / 12)) for a in range(25)]
+        return [box(TOP_SILK, x - 3.0, y - 3.0, x + 3.0, y + 3.0), line(TOP_SILK, ring)]
     if ref == "MK1":
         ring = [(x + 7.0 * math.cos(a * math.pi / 24), y + 7.0 * math.sin(a * math.pi / 24)) for a in range(49)]
         return [line(TOP_SILK, ring)]
@@ -296,6 +312,8 @@ LABELS += [("R%d" % n, cx + 3.2, 30.48, 1.0) for n, cx in enumerate(CHANNELS, 1)
 LABELS += [("R%d" % n, x, y - 2.3, 0.9) for n, (x, y) in enumerate([(48.26, 27.94), (48.26, 35.3), (68.58, 27.94),
                                                                     (68.58, 35.3)], 5)]
 LABELS.append(("MIC", MIC_X, 31.0, 1.2))
+LABELS += [("BUTTON", 87.0, 33.0, 1.0), ("B", 84.46, 48.2, 0.8), ("GND", 89.54, 48.2, 0.8), ("R9", 87.0, 63.2, 0.9),
+           ("C3", 81.3, 60.5, 0.9)]
 LABELS += [(name, MIC_X + 2.54 * (i % 3 - 1), MIC_Y + (-5.5 if i < 3 else 5.5), 0.8)
            for i, (name, _) in enumerate(MIC_PINS)]
 for n, cx in enumerate(CHANNELS, 1):

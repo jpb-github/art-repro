@@ -50,6 +50,15 @@ class Sheet:
                  "T~N~%d~%d~0~#000080~Arial~8pt~~~~comment~%s~1~start~%s~0~" % (tx, ty + 12, value, gid())]
         self.shapes.append("#@$".join([head] + texts + items))
 
+    def button(self, ref, x, y):
+        """A push switch with four legs: 1 and 2 are one contact (right), 3 and 4 the other (left)."""
+        items = [self.pin(ref, 1, x + 60, y, "right"), self.pin(ref, 2, x + 60, y + 25, "right"),
+                 self.pin(ref, 3, x - 20, y, "left"), self.pin(ref, 4, x - 20, y + 25, "left"),
+                 self.stroke((x, y), (x + 12, y)), self.stroke((x + 28, y), (x + 40, y)),
+                 self.stroke((x + 40, y), (x + 40, y + 25)), self.stroke((x, y), (x, y + 25)),
+                 self.stroke((x + 10, y - 9), (x + 30, y - 9)), self.stroke((x + 20, y - 9), (x + 20, y - 16))]
+        self.part(ref, x, y, items, x, y + 40)
+
     def block(self, ref, x0, y0, x1, y1, pins, tx=None, ty=None):
         """A box; pins: (number, side, position along that side)."""
         names = {p[0]: p[1] for p in self.parts[ref][2]}
@@ -172,11 +181,12 @@ def draw(parts):
     mic = {"VDD": 300, "SD": 340, "WS": 380, "SCK": 420, "GND": 460, "L/R": 490}
     s.block("MK1", 80, 270, 180, 520, [(numbers["MK1", n], "right", y) for n, y in mic.items()], ty=250)
     left = [("3V3", 300), ("IO7", 340), ("IO8", 380), ("IO9", 420)]
-    unused = ["TX", "RX", "IO3", "IO6", "IO10", "IO11", "IO12", "IO13"]
+    unused = ["TX", "RX", "IO3", "IO10", "IO11", "IO12", "IO13"]
     pins = [(numbers["U2", n], "left", y) for n, y in left]
-    pins += [(numbers["U2", n], "left", 480 + 25 * i) for i, n in enumerate(unused)]
+    pins += [(numbers["U2", n], "left", 460 + 20 * i) for i, n in enumerate(unused)]
     pins += [(numbers["U2", n], "right", y) for n, y in zip(("IO1", "IO2", "IO4", "IO5"), ROWS)]
     pins += [(numbers["U2", "5V"], "top", 460), (numbers["U2", "GND"], "bottom", 460)]
+    pins.append((numbers["U2", "IO6"], "left", 640))
     s.block("U2", 400, 270, 520, 700, pins, tx=532, ty=250)
     for n in unused:
         s.nothing("U2", numbers["U2", n])
@@ -189,6 +199,25 @@ def draw(parts):
     s.wire((200, mic["GND"]), (240, mic["GND"]), (240, mic["L/R"]), (200, mic["L/R"]))
     s.wire((240, mic["L/R"]), (240, 510))
     s.ground(240, 510)
+
+    # the button: the switch on the board and the terminal for one on the frame, side by side on GPIO6
+    s.shapes.append(s.words(60, 765, "Button (GPIO6, pressed = ground)", 12, BLACK))
+    s.block("J6", 80, 565, 140, 620, [(1, "right", 580), (2, "right", 605)])
+    s.button("SW1", 100, 640)
+    s.wire((160, 640), (380, 640))
+    s.label(335, 640, "BTN")
+    s.wire((160, 580), (230, 580), (230, 640))
+    s.wire((160, 605), (190, 605))
+    s.ground(190, 605)
+    s.wire((160, 665), (200, 665), (200, 640))
+    s.wire((80, 640), (80, 690))
+    s.ground(80, 690)
+    s.two("C3", "cap", 260, 660, upright=True)
+    s.wire((260, 640), (260, 660))
+    s.ground(260, 720)
+    s.two("R9", "resistor", 320, 560, upright=True)
+    s.wire((320, 620), (320, 640))
+    s.wire((320, 560), (320, 300))
 
     # the level shifter
     pins = [(n, "left", y) for n, y in zip((2, 5, 9, 12), ROWS)]

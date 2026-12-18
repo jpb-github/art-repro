@@ -6,6 +6,7 @@ Circuit: [circuit-diagram.svg](circuit-diagram.svg).
 
 - Controller: ESP32-S3 Super Mini with WLED, 74AHCT125 level shifter, Mean Well 5 V / 5 A supply.
 - S3 pins (user): LED data on GPIO1, 2, 4, 5 (outputs 1 to 4); INMP441 microphone on GPIO7 (SD), 8 (WS), 9 (SCK). `circuit-diagram.svg` still shows GPIO4.
+- Button (WLED type "Pushbutton", GPIO6, pressed = ground): 6 mm switch SW1 on the control board, in parallel with the screw terminal J6 for a button on the frame; 10 k (R9) to 3.3 V and 100 nF (C3) to ground.
 - LEDs tested working in WLED as **WS281x, color order GRB, 5 V** (user, 2026-12-18).
 - All components are through-hole.
 
