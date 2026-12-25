@@ -2,10 +2,11 @@ import math
 
 import pytest
 
-from core.elements import number_elements, give_heights, text_size
+from core.elements import CROSS_MM, number_elements, numbers_of, give_heights, text_size
 from core.frame_contour import plan_contour
 from core.frame_paving import Cell, flatten, plan_paving
 from core.height_map import HeightMap, plan_height_map
+from core.wiring import led_place
 
 
 def contour(**changes):
@@ -112,6 +113,47 @@ def test_a_new_map_changes_the_heights_only():
     a, b = give_heights(elements, height_map(c, seed=1)), give_heights(elements, height_map(c, seed=2))
     assert [(e.number, e.label) for e in a] == [(e.number, e.label) for e in b]
     assert [e.height for e in a] != [e.height for e in b] and all(e.height is None for e in elements)
+
+
+def box_of(text, place, size):
+    """(x0, y0, x1, y1) of a number on the drawing: a character 0.6 of the font wide, 0.72 high."""
+    w, h = 0.6 * len(str(text)) * size, 0.72 * size
+    return place[0] - w / 2, place[1] - h / 2, place[0] + w / 2, place[1] + h / 2
+
+
+def touches(box, cross):
+    half = CROSS_MM / 2
+    return (box[0] < cross[0] + half and box[2] > cross[0] - half
+            and box[1] < cross[1] + half and box[3] > cross[1] - half)
+
+
+@pytest.mark.parametrize("letters", [(), ("C",)])
+def test_a_number_on_its_cross_goes_just_below_it(letters):
+    (e,) = number_elements([square(0, 0, 20)])
+    ((text, place, size),) = numbers_of((e,), letters=letters, crosses=((10, 10),))
+    assert text == ("1 C" if letters else 1)
+    box = box_of(text, place, size)
+    assert place[0] == pytest.approx(10) and box[1] == pytest.approx(10 + 2 + 0.5)
+    assert 2 <= size <= 8 and box[0] >= -1e-6 and box[2] <= 20 + 1e-6 and box[3] <= 20 + 1e-6
+
+
+def test_a_number_clear_of_its_cross_stays_where_it_was():
+    elements = number_elements([square(0, 0, 40)])
+    assert numbers_of(elements, crosses=((36, 36),)) == numbers_of(elements)
+
+
+def test_a_number_in_a_very_small_element_is_2_mm():
+    (e,) = number_elements([square(0, 0, 4)])
+    ((_, place, size),) = numbers_of((e,), crosses=((2, 2),))
+    assert size == 2 and place == pytest.approx((2, 2 + 2 + 0.5 + 0.36 * 2))
+
+
+@pytest.mark.parametrize("changes", [dict(), dict(cells=200, randomness=100), dict(fit=0, randomness=100, segments=5, cells=12)])
+def test_no_number_touches_its_cross(changes):
+    elements = number_elements(paving(contour(randomness=90, seed=4), **changes).cells)
+    crosses = tuple(led_place(e) for e in elements)
+    numbers = numbers_of(elements, letters=("C",) * len(elements), crosses=crosses)
+    assert not [n for n, c in zip(numbers, crosses) if touches(box_of(*n), c)]
 
 
 @pytest.mark.parametrize("number, room", [(1, 3.0), (25, 3.0), (200, 3.0), (7, 0.4)])

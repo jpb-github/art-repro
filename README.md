@@ -74,7 +74,7 @@ Press **Generate**, tick what you want and choose a folder.
 
 | File | Format | Use |
 |------|--------|-----|
-| 2D map | SVG, true size | Black and white drawing with numbered elements, to print and lay out on the backing |
+| 2D map | SVG, true size | Black and white drawing with numbered elements and a cross where each LED hole is drilled, to print and lay out on the backing |
 | Full 3D model | STEP | Frame, backing and every element, for CAD or your slicer |
 | Print files | A folder of STEP plates | The elements for opaque printing or, for inside lighting, hollow with their supports; one color per plate, with `plates.csv` saying where each one is |
 | Wiring diagram | SVG, true size | A cross at the middle of each element for a 5 mm WS2812B LED, the single strand (data green, power red, ground dashed), and the power injection points with the LEDs and current each feeds |

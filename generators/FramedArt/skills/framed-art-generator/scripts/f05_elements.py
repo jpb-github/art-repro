@@ -17,6 +17,9 @@ except ImportError:                                  # the copy in the generator
 CHORDS = 8                      # of a curved piece of an outline
 TRIED = 12                      # points a side of the grid that looks for the place of a number; refined twice
 NUMBER_MM = 8                   # the largest font of a number on the drawing at true size
+SMALLEST_MM = 2                 # the smallest font of a number moved below its cross
+CROSS_MM = 4                    # each way of the drill cross of the drawing
+UNDER_CROSS = 0.5               # between a cross and a number moved below it
 
 
 @dataclass(frozen=True)
@@ -138,8 +141,41 @@ def text_size(label, room: float, largest: float) -> float:
     return min(largest, room / math.hypot(0.3 * len(str(label)), 0.36))
 
 
-def numbers_of(elements, largest: float = NUMBER_MM, letters: tuple = ()) -> tuple:
+def _holds(poly, x0, y0, x1, y1) -> bool:
+    """Whether the box lies in the polygon (looked at on points of its sides)."""
+    for y in (y0, (y0 + y1) / 2, y1):
+        spans = _spans(poly, y)
+        if not all(any(a <= x <= b for a, b in spans) for x in (x0 + (x1 - x0) * i / 4 for i in range(5))):
+            return False
+    return True
+
+
+def _beside(element, label, size: float, cross, largest: float) -> tuple:
+    """(place, size) of a number: at its label point, or just below the cross when it would touch it, then as large as fits in
+    the element (SMALLEST_MM at least, even when that overruns it)."""
+    wide = 0.3 * len(str(label))                                 # half the width, for a font of 1
+    half = CROSS_MM / 2
+    x, y = element.label
+    if abs(x - cross[0]) >= wide * size + half or abs(y - cross[1]) >= 0.36 * size + half:
+        return element.label, size
+    poly = flatten(element.pieces, CHORDS)
+    top = cross[1] + half + UNDER_CROSS
+    low, high = SMALLEST_MM, largest
+    for _ in range(20):
+        mid = (low + high) / 2
+        if _holds(poly, cross[0] - wide * mid, top, cross[0] + wide * mid, top + 0.72 * mid):
+            low = mid
+        else:
+            high = mid
+    return (cross[0], top + 0.36 * low), low
+
+
+def numbers_of(elements, largest: float = NUMBER_MM, letters: tuple = (), crosses: tuple = ()) -> tuple:
     """(text, place, font size) of every element, for the drawing: its number, followed by its color letter when `letters`
-    (one per element, in their order) are given."""
+    (one per element, in their order) are given. `crosses` (one place per element) are kept clear of the numbers."""
     labels = ["%d %s" % (e.number, letters[i]) if letters else e.number for i, e in enumerate(elements)]
-    return tuple((label, e.label, text_size(label, e.room, largest)) for label, e in zip(labels, elements))
+    out = tuple((label, e.label, text_size(label, e.room, largest)) for label, e in zip(labels, elements))
+    if not crosses:
+        return out
+    return tuple((label, *_beside(e, label, size, cross, largest))
+                 for (label, _, size), e, cross in zip(out, elements, crosses))

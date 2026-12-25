@@ -149,12 +149,14 @@ def front_styles(frame: str = FRAME_DEFAULT, backing: str = "") -> dict:
 PAPER_WHITE, BLACK = "#FFFFFF", "#000000"        # the drawing that is saved
 SVG_WIDTHS = {"backing": 0.5, "cell": 0.3, "curved_cell": 0.3, "contour": 0.7}      # mm; the shapes of the front view it keeps
 SVG_MARGIN = 1.0                                # mm around the inside of the frame, so its outline is not cut
+CROSS_MM, CROSS_LINE = 4, 0.3                   # mm: a drill cross of the drawing, each way, and its line
 
 
-def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers: tuple = ()) -> str:
+def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers: tuple = (),
+             crosses: tuple = ()) -> str:
     """The drawing as a black and white SVG at true size, without the sides of the frame: the outline of its inside (the visible
-    opening), the paving cells, the contour, and numbers: (text, (x, y) of its middle, font size) written over them. Coordinates
-    are those of the frame."""
+    opening), the paving cells, the contour, a cross at each place of `crosses` (where a LED hole is drilled), and numbers:
+    (text, (x, y) of its middle, font size) written over them. Coordinates are those of the frame."""
     x = y = round(f.border - SVG_MARGIN, 3)
     w, h = round(f.opening_w + 2 * SVG_MARGIN, 3), round(f.opening_h + 2 * SVG_MARGIN, 3)
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
@@ -174,6 +176,11 @@ def svg_text(f: Frame, beziers: tuple | None = None, cells: tuple = (), numbers:
             rest = "".join(" C %s %s %s" % tuple(points[i:i + 3]) for i in range(1, len(points), 3))
         lines.append('  <path d="M %s%s Z" fill="%s" stroke="%s" stroke-width="%g"/>' % (
             points[0], rest, fill, BLACK, SVG_WIDTHS[s.kind]))
+    half = CROSS_MM / 2
+    for cx, cy in crosses:
+        for ends in ((cx - half, cy, cx + half, cy), (cx, cy - half, cx, cy + half)):
+            lines.append('  <line x1="%.4f" y1="%.4f" x2="%.4f" y2="%.4f" stroke="%s" stroke-width="%g"/>' % (
+                *ends, BLACK, CROSS_LINE))
     for label, (x, y), size in numbers:         # the characters are 0.72 of the font high: half of it below the middle
         lines.append('  <text x="%.4f" y="%.4f" font-family="Arial, sans-serif" font-size="%.4f" text-anchor="middle" '
                      'fill="%s">%s</text>' % (x, y + 0.36 * size, size, BLACK, label))

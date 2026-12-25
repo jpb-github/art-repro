@@ -2,7 +2,8 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from core.frame_rules import FrameError, front_view, plan_frame, svg_text
+from core import elements
+from core.frame_rules import CROSS_MM, FrameError, front_view, plan_frame, svg_text
 
 DEFAULTS = dict(width=300, height=200, border=18, depth=50, backing=6, groove=6, rear_space=15)
 
@@ -59,6 +60,16 @@ def test_the_svg_is_the_inside_of_the_frame_at_true_size_in_black_and_white():
     (outline,) = list(root)                              # no sides, mitres or hidden lines
     assert outline.tag == ns + "polygon" and outline.get("points") == "18,18 282,18 282,182 18,182"
     assert (outline.get("fill"), outline.get("stroke")) == ("#FFFFFF", "#000000")
+
+
+def test_the_svg_has_a_drill_cross_of_4_mm_at_each_place():
+    ns = "{http://www.w3.org/2000/svg}"
+    root = ET.fromstring(svg_text(frame(), crosses=((100, 50), (200.5, 120))))
+    lines = [tuple(float(e.get(k)) for k in ("x1", "y1", "x2", "y2")) for e in root.findall(ns + "line")]
+    assert lines == [(98, 50, 102, 50), (100, 48, 100, 52), (198.5, 120, 202.5, 120), (200.5, 118, 200.5, 122)]
+    assert {(e.get("stroke"), e.get("stroke-width")) for e in root.findall(ns + "line")} == {("#000000", "0.3")}
+    assert not ET.fromstring(svg_text(frame())).findall(ns + "line")
+    assert CROSS_MM == elements.CROSS_MM
 
 
 def test_a_contour_is_drawn_over_the_backing_under_the_hidden_lines():

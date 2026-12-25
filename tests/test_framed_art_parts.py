@@ -6,9 +6,10 @@ from pathlib import Path
 import pytest
 
 from core.catalogue import contour_of, elements_of, frame_of, get_part, height_map_of, paving_of
-from core.elements import number_elements, numbers_of
+from core.elements import number_elements, number_rows, numbers_of
 from core.frame_rules import svg_text
 from core.params import ParamError
+from core.wiring import led_place, strand
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "generators" / "FramedArt" / "skills" / "framed-art-generator" / "scripts"
@@ -89,15 +90,23 @@ def test_the_command_line_writes_the_svg(tmp_path):
     text = (tmp_path / inv.outputs[0]).read_text(encoding="utf-8")
     cells = paving_of(p).cells
     elements = number_elements(cells)
-    assert text == svg_text(frame_of(p), contour_of(p).beziers, tuple(c.pieces for c in cells), numbers_of(elements))
+    crosses = tuple(led_place(e) for e in elements)
+    numbers = numbers_of(elements, crosses=crosses)
+    assert text == svg_text(frame_of(p), contour_of(p).beziers, tuple(c.pieces for c in cells), numbers, crosses)
     root = ET.fromstring(text)
     written = root.findall("{http://www.w3.org/2000/svg}text")
     assert [t.text for t in written] == [str(i + 1) for i in range(len(cells))]
-    for t, e in zip(written, elements):                  # centred on the place of the number, small enough for its element
+    for t, (_, (x, y), _) in zip(written, numbers):      # centred on the place of the number, small enough for its element
         size = float(t.get("font-size"))
         assert t.get("text-anchor") == "middle" and 0 < size <= 8
-        assert float(t.get("x")) == pytest.approx(e.label[0], abs=1e-3)
-        assert float(t.get("y")) - 0.36 * size == pytest.approx(e.label[1], abs=1e-3)
+        assert float(t.get("x")) == pytest.approx(x, abs=1e-3)
+        assert float(t.get("y")) - 0.36 * size == pytest.approx(y, abs=1e-3)
+    across = [line for line in root.findall("{http://www.w3.org/2000/svg}line") if line.get("y1") == line.get("y2")]
+    middles = sorted(((float(l.get("x1")) + float(l.get("x2"))) / 2, float(l.get("y1"))) for l in across)
+    wired = sorted(led.place for led in strand(number_rows(cells)))             # the places of the wiring diagram
+    assert len(middles) == len(wired)
+    for middle, place in zip(middles, wired):
+        assert middle == pytest.approx(place, abs=1e-3)
     paths = [e.get("d") for e in root.findall("{http://www.w3.org/2000/svg}path")]
     assert len(paths) == 1 + len(cells) and cells
     assert all(d.startswith("M ") and d.endswith(" Z") for d in paths)
