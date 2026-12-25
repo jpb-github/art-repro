@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from core import colors, curves, elements, frame_contour, frame_paving, frame_rules, height_map, printers, shaping, tops
+from core import colors, curves, elements, frame_contour, frame_paving, frame_rules, height_map, printers, shaping, tops, wiring
 from core.elements import Element
 from core.frame_contour import Contour, ContourError
 from core.frame_paving import Paving, PavingError
@@ -154,6 +154,7 @@ COLOR_KEYS = ("frame_color", "backing_color", "colors", "color_count", "color_vi
 
 # the parameters of printing the elements (core.printers); on the command line of the print files only
 PRINT_KEYS = ("print_method", "printer", "bed_width", "bed_depth", "print_skin", "print_bottom", "print_border")
+WIRING_KEYS = ("wire_inject", "wire_cell")                  # of the wiring diagram only (core.wiring)
 LIGHT_KEYS = PRINT_KEYS[4:]                  # of the print method "inside lighting" only
 
 
@@ -310,6 +311,14 @@ def _print_params() -> tuple[Param, ...]:
             light("print_border", "Border width", "5mm", 3, 15, "width of the floor ring, measured inwards from the outline", "Border"))
 
 
+def _wiring_params() -> tuple[Param, ...]:
+    return (Param("wire_inject", "LEDs per injection", "int", wiring.INJECT_DEFAULT, min=wiring.INJECT_MIN, max=wiring.INJECT_MAX,
+                  help="the most LEDs fed from one power injection point (a LED takes up to 60 mA)", row="Power", short="LEDs"),
+            Param("wire_cell", "Map cell", "float", 0, min=0, max=100,
+                  help="mm of a cell of the WLED map; 0: the coarsest size that puts no two LEDs in one cell", row="Map",
+                  short="Cell mm"))
+
+
 def _frame_params() -> tuple[Param, ...]:
     def length(name, label, default, lo, hi, help, row, short):
         return Param(name, label, "length", default, min=lo, max=hi, help=help, row=row, short=short)
@@ -360,13 +369,13 @@ def _frame_params() -> tuple[Param, ...]:
                   help="0: hard steps between regions; 100: transitions about as wide as a region", row="Blend", short="Smooth"),
             Param("map_seed", "Height seed", "int", 0, min=0, max=SEEDS - 1,
                   help="the number of the random draw of the height map: type an old one to get it back", row="Blend", short="Seed"),
-            *_top_params(), *_curve_params(), *_shaping_params(), *_color_params(), *_print_params())
+            *_top_params(), *_curve_params(), *_shaping_params(), *_color_params(), *_print_params(), *_wiring_params())
 
 
 # the groups of the form of the framed art
 FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
                   ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS + SHAPING_KEYS), ("Colors", COLOR_KEYS),
-                  ("Fabrication", PRINT_KEYS))
+                  ("Fabrication", PRINT_KEYS), ("Wiring", WIRING_KEYS))
 
 
 _SCRIPTS = "FramedArt/skills/framed-art-generator/scripts/"
@@ -444,6 +453,25 @@ def _draws(p: Mapping) -> str:
     return "%d-%d-%d" % (p["seed"], p["paving_seed"], p["map_seed"])
 
 
+def _wiring_part() -> Part:
+    """The wiring diagram (SVG) and the WLED map (JSON) of the LEDs, one at the middle of each element."""
+    def names(p):
+        stem = "Framed Art %s seed %s" % (_size(p, "width", "height"), _draws(p))
+        if p["wire_inject"] != wiring.INJECT_DEFAULT:
+            stem += " inject %d" % p["wire_inject"]
+        if p["wire_cell"]:
+            stem += " cell %g" % p["wire_cell"]
+        return (stem + " wiring.svg", stem + " ledmap.json")
+
+    def args(p, o):
+        plain = tuple(a for a in _options(p, ()) if not a.startswith(("--paint=", "--frame-color=")))      # the colors take no part
+        return (*plain, "--inject", str(p["wire_inject"]), "--cell", "%g" % p["wire_cell"],
+                "--out", _out(o, names(p)[0]), "--map-out", _out(o, names(p)[1]))
+
+    return Part("framed_art_wiring", "Framed Art wiring diagram", "framed_art", "Wall art", _frame_params(), _SCRIPTS + "build_wiring.py",
+                cached=False, sections=FRAME_SECTIONS, _names=names, _args=args, _check=_check_frame_art)
+
+
 PARTS: dict[str, Part] = {p.key: p for p in (
     _framed_art("framed_art_front", "Framed Art front view", "build_front_view.py",
                 lambda p: "Framed Art front %s seed %s.svg" % (_size(p, "width", "height"), _draws(p))),
@@ -452,7 +480,7 @@ PARTS: dict[str, Part] = {p.key: p for p in (
                                                                  "-%d" % p["curve_seed"] if p["curving"] == "on" else "",
                                                                  "-%d" % p["shape_seed"] if p["shaping"] == "on" else ""),
                 keys=TOP_KEYS + CURVE_KEYS),
-    _print_part())}
+    _print_part(), _wiring_part())}
 
 
 def get_part(key: str) -> Part:

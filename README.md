@@ -77,8 +77,12 @@ Press **Generate**, tick what you want and choose a folder.
 | 2D map | SVG, true size | Black and white drawing with numbered elements, to print and lay out on the backing |
 | Full 3D model | STEP | Frame, backing and every element, for CAD or your slicer |
 | Print files | A folder of STEP plates | The elements for opaque printing or, for inside lighting, hollow with their supports; one color per plate, with `plates.csv` saying where each one is |
+| Wiring diagram | SVG, true size | A cross at the middle of each element for a 5 mm WS2812B LED, the single strand (data green, power red, ground dashed), and the power injection points with the LEDs and current each feeds |
+| WLED map | JSON (`ledmap.json`) | The LEDs on a matrix with holes (-1), to load in WLED as a ledmap; made with the wiring diagram |
 | Element list with colors | CSV | Which filament each element is printed in (needs colors on) |
 | Color match file | Excel | Real filaments close to your colors, by manufacturer (needs colors on) |
+
+The strand runs through the elements in the order of their numbers, in snake: the first row from left to right, the next from right to left, and so on, so on a reversed row the LED number is not the element number (the diagram shows both). In **Wiring**, set the most LEDs fed from one injection point (50; a LED takes up to 60 mA) and the cell size of the WLED map (0: the coarsest size that puts no two LEDs in one cell).
 
 On the plates, the elements stand on their foot, at least 5 mm apart, and cover at most 80 % of the bed. Each has its number from the 2D map engraved underneath (for inside lighting the shell has no number: it is cut out of the plate of its support, which reads the right way round from below). An element that cannot be printed or engraved is listed in `plates.csv` with the reason. Slicing settings are up to your slicer.
 

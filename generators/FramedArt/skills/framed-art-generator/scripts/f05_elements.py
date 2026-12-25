@@ -28,6 +28,7 @@ class Element:
     label: tuple                # where the number goes
     room: float                 # the distance from there to the outline
     height: float | None = None # mm, once a height map has been applied
+    row: int = 0                # of the numbering, from 0 (the rows of number_rows)
 
 
 def _distance(point, edges, enough: float = -1.0) -> float:
@@ -72,8 +73,9 @@ def _place(poly, centre) -> tuple:
     return best[1], best[2]
 
 
-def number_elements(cells) -> tuple:
-    """The cells as elements, numbered in reading order, without heights yet."""
+def number_rows(cells) -> tuple:
+    """The cells as numbered elements grouped in the rows of the numbering: a tuple of rows, each a tuple of elements from the
+    left; the numbers run from 1 along the rows, from the top one."""
     found = []
     for cell in cells:
         poly = flatten(cell.pieces, CHORDS)
@@ -87,12 +89,20 @@ def number_elements(cells) -> tuple:
         if not rows or item[2][1] - rows[-1][0][2][1] > half:
             rows.append([])
         rows[-1].append(item)
-    out = []
+    out, count = [], 0
     for row in rows:
+        made = []
         for cell, poly, centre in sorted(row, key=lambda f: f[2][0]):
             label, room = _place(poly, centre)
-            out.append(Element(len(out) + 1, cell.pieces, cell.area, centre, label, room))
+            count += 1
+            made.append(Element(count, cell.pieces, cell.area, centre, label, room, None, len(out)))
+        out.append(tuple(made))
     return tuple(out)
+
+
+def number_elements(cells) -> tuple:
+    """The cells as elements, numbered in reading order, without heights yet."""
+    return tuple(e for row in number_rows(cells) for e in row)
 
 
 def _average(element, m) -> float:

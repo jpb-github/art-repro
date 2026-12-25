@@ -1,6 +1,6 @@
 """What "Generate" can make, and for a choice of them: the generator parts to run and the files that come out. No Qt.
 
-The 2D map, the 3D model and the print files (a folder) are parts of the catalogue; the element list is a side file of the first
+The 2D map, the 3D model, the print files (a folder) and the wiring diagram (an SVG and the WLED map) are parts of the catalogue; the element list is a side file of the first
 two, taken from the 2D map's run unless only the 3D model runs; the color match file is written by the app itself
 (core.filament_match).
 """
@@ -11,10 +11,11 @@ from core.catalogue import get_part, paint_of
 from core.printers import OPAQUE
 
 
-SVG, LIST, MATCH, MODEL, PRINT = "svg", "list", "match", "model", "print"
+SVG, LIST, MATCH, MODEL, PRINT, WIRING = "svg", "list", "match", "model", "print", "wiring"
 CHOICES = ((SVG, "2D map (SVG)"), (LIST, "Element list with colors (CSV)"), (MATCH, "Color match file (Excel)"),
-           (MODEL, "Full 3D model (STEP)"), (PRINT, "Print files (STEP plates)"))
-LATER = ("Wiring diagram", "Embedded code")                                   # shown, to be designed
+           (MODEL, "Full 3D model (STEP)"), (PRINT, "Print files (STEP plates)"),
+           (WIRING, "Wiring diagram (SVG) and WLED map (JSON)"))
+LATER = ("Embedded code",)                                   # shown, to be designed
 NEED_COLORS = (LIST, MATCH)
 FIRST = (SVG, MODEL)                                                          # checked when nothing is remembered
 
@@ -55,5 +56,8 @@ def plan(params: Mapping, chosen) -> tuple:
     prints = get_part("framed_art_print")
     if PRINT in chosen:
         keep[prints.key] = prints.output_names(params)
+    wiring = get_part("framed_art_wiring")
+    if WIRING in chosen:
+        keep[wiring.key] = wiring.output_names(params)
     match = match_file_name(str(params["swatch"]), str(params["color_finish"])) if MATCH in chosen else ""
-    return tuple(p for p in (front, model, prints) if p.key in keep), keep, match
+    return tuple(p for p in (front, wiring, model, prints) if p.key in keep), keep, match

@@ -44,7 +44,7 @@ def test_both_parts_share_the_parameters_and_their_defaults():
                  "color_finish": "matte", "swatch": "", "swatch_filaments": "", "backing_color": "white", "color_by": "color map",
                  "color_order": "light to dark", "color_style": "curved bands", "color_regions": 8, "color_seed": 0,
                  "print_method": "opaque", "printer": "bambu lab p1s", "bed_width": "300mm", "bed_depth": "300mm",
-                 "print_skin": "1.2mm", "print_bottom": "2mm", "print_border": "5mm"}
+                 "print_skin": "1.2mm", "print_bottom": "2mm", "print_border": "5mm", "wire_inject": 50, "wire_cell": 0.0}
     assert FRONT.output_names(p) == ("Framed Art front 300x200 seed 0-0-0.svg",)
     q = FRONT.normalise({"seed": "482913", "paving_seed": "77120", "map_seed": "9"})
     assert FRONT.output_names(q) == ("Framed Art front 300x200 seed 482913-77120-9.svg",)

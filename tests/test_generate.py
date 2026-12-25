@@ -14,7 +14,7 @@ from app import settings  # noqa: E402
 from app.framed_art_tab import FramedArtTab  # noqa: E402
 from app.generate_dialog import GenerateDialog  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
-from app.outputs import LIST, MATCH, MODEL, PRINT, SVG, match_file_name, plan  # noqa: E402
+from app.outputs import LIST, MATCH, MODEL, PRINT, SVG, WIRING, match_file_name, plan  # noqa: E402
 from core import filament_match as fm  # noqa: E402
 from core.cache import Cache  # noqa: E402
 from core.jobs import JobService, SaveConflict, SaveError, save_files  # noqa: E402
@@ -38,8 +38,9 @@ def test_the_dialog_lists_the_outputs_and_the_later_ones_are_disabled(qapp):
     dialog = GenerateDialog(params(colors="On"))
     assert [c.text() for c in dialog.boxes.values()] == ["2D map (SVG)", "Element list with colors (CSV)",
                                                         "Color match file (Excel)", "Full 3D model (STEP)",
-                                                        "Print files (STEP plates)"]
-    assert [c.text() for c in dialog.later] == ["Wiring diagram (later)", "Embedded code (later)"]
+                                                        "Print files (STEP plates)",
+                                                        "Wiring diagram (SVG) and WLED map (JSON)"]
+    assert [c.text() for c in dialog.later] == ["Embedded code (later)"]
     assert not any(c.isEnabled() or c.isChecked() for c in dialog.later)
     assert dialog.chosen() == (SVG, MODEL) and dialog.generate_button.isEnabled() and not dialog.note.isVisibleTo(dialog)
     for box in dialog.boxes.values():
@@ -312,3 +313,34 @@ def test_a_broken_workbook_of_the_settings_folder_is_reported_before_anything_ru
     finally:
         w.close()
         own.unlink()
+
+
+def test_the_wiring_diagram_runs_its_own_part_after_the_quick_map_and_keeps_both_files(qapp):
+    p = params()
+    run, keep, _ = plan(p, (WIRING, SVG, MODEL))
+    assert [r.key for r in run] == ["framed_art_front", "framed_art_wiring", "framed_art_model"]
+    assert [n.rsplit(".", 1)[1] for n in keep["framed_art_wiring"]] == ["svg", "json"]
+    assert keep["framed_art_wiring"] == run[1].output_names(p)
+    only, keep, _ = plan(p, (WIRING,))
+    assert [r.key for r in only] == ["framed_art_wiring"] and list(keep) == ["framed_art_wiring"]
+    dialog = GenerateDialog(p)
+    assert dialog.boxes[WIRING].isEnabled() and not dialog.boxes[WIRING].isChecked()
+
+
+def test_the_wiring_files_are_saved_in_the_folder_from_the_window(qapp, tmp_path):
+    import json
+    out = tmp_path / "out"
+    out.mkdir()
+    asked = Asked(out, WIRING)
+    w = asked.window(tmp_path)
+    try:
+        names = plan(w.framed_art_tab.form.params(), (WIRING,))[1]["framed_art_wiring"]
+        w.framed_art_tab.generate_button.click()
+        finish(qapp, w)
+        assert sorted(f.name for f in out.iterdir()) == sorted(names)
+        data = json.loads((out / names[1]).read_text(encoding="utf-8"))
+        svg = (out / names[0]).read_text(encoding="utf-8")
+        assert svg.startswith("<?xml")
+        assert sorted(i for i in data["map"] if i >= 0) == list(range(svg.count("<polygon")))
+    finally:
+        w.close()
