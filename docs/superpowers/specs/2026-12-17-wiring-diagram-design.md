@@ -41,8 +41,9 @@ the limit is split in the row.
 
 **WLED map.** `{"width": W, "height": H, "map": [...]}`, `W*H` entries row by row from the top left, each the LED index or -1
 (a hole). The grid covers the opening of the frame (the backing seen through the frame). The cell size is `wire_cell` mm
-(form field, default 0 = auto): auto is the coarsest size (a multiple of 0.5 mm, at most 50 mm) with no two LEDs in the same
-cell, found by decreasing it from the median spacing; when even 0.5 mm cannot separate them the part fails with a message. A
+(form field, default 0 = auto): auto is 10 mm (changed 2026-12-27: a coarse grid spoils the effects), more when a side would need over 255
+cells (WLED's limit), less, in steps of 0.5 mm, when two LEDs would share a cell; when they still do at the smallest size the
+part fails with a message. A
 grid over 65536 cells fails with a message saying to give a cell size (WLED's limit).
 
 **Part.** `framed_art_wiring`, `cached=False`, `build_wiring.py` (standard library only), the same command line as the front

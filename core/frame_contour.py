@@ -15,6 +15,7 @@ import random
 from dataclasses import dataclass
 
 MARGIN = 2.0                     # between the contour and the inner faces of the sides
+FULL_CLEARANCE = 1.0             # the same with full coverage and fitted cells
 MAX_DEVIATION = 0.85             # of the turning angles and edge lengths at randomness 100
 MIN_EDGE = 0.08                  # shortest edge of the control polygon, the average being about 1
 MAX_TURN = 0.98 * math.pi        # a turn of 180 degrees or more would fold the polygon
@@ -152,6 +153,19 @@ def _area(beziers) -> float:
         for t, w in _GAUSS:
             total += w * (_at(b, t, 0) * _slope(b, t, 1) - _at(b, t, 1) * _slope(b, t, 0))
     return abs(total) / 2
+
+
+def full_contour(*, width: float, height: float, opening_w: float, opening_h: float, clearance: float) -> Contour:
+    """The contour of full coverage: the rectangle `clearance` inside the sides, as four straight segments."""
+    w, h = opening_w - 2 * clearance, opening_h - 2 * clearance
+    if min(w, h) <= 0:
+        raise ContourError("fit" if clearance > FULL_CLEARANCE else "border",
+                           "the opening (%g x %g) leaves no room for the paving, %g inside the sides" % (opening_w, opening_h, clearance))
+    x0, y0, x1, y1 = (width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2
+    points = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+    beziers = tuple((a, tuple((2 * a[k] + b[k]) / 3 for k in (0, 1)), tuple((a[k] + 2 * b[k]) / 3 for k in (0, 1)), b)
+                    for a, b in zip(points, points[1:] + points[:1]))
+    return Contour(points, beziers, w * h, 100 * w * h / (opening_w * opening_h), 100.0, False)
 
 
 def plan_contour(*, width: float, height: float, opening_w: float, opening_h: float, segments: int, coverage: float,

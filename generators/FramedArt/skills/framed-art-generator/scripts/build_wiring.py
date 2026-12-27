@@ -6,7 +6,7 @@ Usage: python build_wiring.py <the options of build_front_view.py> --out "wiring
 
 The strand follows the rows of the numbering, in snake: the first row from left to right, the next from right to left, and so on.
 The LED index is its place along the strand. --inject is the most LEDs fed from one power injection point (2 to 500). --cell is the
-size in mm of a cell of the map; 0 takes the coarsest size that puts no two LEDs in one cell. The map covers the opening of the frame.
+size in mm of a cell of the map; 0 takes 10 mm, finer if two LEDs would share a cell. The map covers the opening of the frame.
 The rules are f20_wiring.py (an exact copy of core/wiring.py) and the request is f06_request.py. The last line printed is OK, or
 FAILED: <why> (exit code 1) when the request is impossible; nothing is written then. Exit code 2: bad command line.
 """

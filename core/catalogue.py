@@ -89,9 +89,11 @@ SEEDS = 1_000_000           # seeds are 0 to SEEDS - 1
 def contour_of(p: Mapping) -> Contour:
     """The paving contour of the (normalised) parameters of a framed art part; raises ParamError like frame_of."""
     f = frame_of(p)
+    size = dict(width=f.width, height=f.height, opening_w=f.opening_w, opening_h=f.opening_h)
     try:
-        return frame_contour.plan_contour(width=f.width, height=f.height, opening_w=f.opening_w, opening_h=f.opening_h,
-                                          **{k: p[k] for k in CONTOUR_INTS})
+        if p["full_coverage"] == "on":
+            return frame_contour.full_contour(**size, clearance=p["fit"] if p["fit"] >= 0 else frame_contour.FULL_CLEARANCE)
+        return frame_contour.plan_contour(**size, **{k: p[k] for k in CONTOUR_INTS})
     except ContourError as e:
         raise ParamError(e.param, e.message)
 
@@ -101,7 +103,7 @@ PAVING = ("cells", "cell_segments", "cell_randomness", "cell_outline", "fit", "r
 
 
 # the parameters that decide the cells: the opening and its place, the contour and the cells themselves
-CELL_KEYS = ("width", "height", "border") + CONTOUR_INTS + PAVING
+CELL_KEYS = ("width", "height", "border", "full_coverage") + CONTOUR_INTS + PAVING
 
 
 def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
@@ -112,7 +114,7 @@ def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
         return frame_paving.plan_paving(
             contour_beziers=c.beziers, contour_area=c.area, opening=(f.border, f.border, f.width - f.border, f.height - f.border),
             cells=p["cells"], segments=p["cell_segments"], randomness=p["cell_randomness"], outline=p["cell_outline"],
-            fit=p["fit"], rotation=p["rotation"], seed=p["paving_seed"], stop=stop)
+            fit=p["fit"], rotation=p["rotation"], seed=p["paving_seed"], full=p["full_coverage"] == "on", stop=stop)
     except PavingError as e:
         raise ParamError(e.param, e.message)
 
@@ -315,7 +317,7 @@ def _wiring_params() -> tuple[Param, ...]:
     return (Param("wire_inject", "LEDs per injection", "int", wiring.INJECT_DEFAULT, min=wiring.INJECT_MIN, max=wiring.INJECT_MAX,
                   help="the most LEDs fed from one power injection point (a LED takes up to 60 mA)", row="Power", short="LEDs"),
             Param("wire_cell", "Map cell", "float", 0, min=0, max=100,
-                  help="mm of a cell of the WLED map; 0: the coarsest size that puts no two LEDs in one cell", row="Map",
+                  help="mm of a cell of the WLED map; 0: about 10, finer if two LEDs would share a cell", row="Map",
                   short="Cell mm"))
 
 
@@ -330,14 +332,18 @@ def _frame_params() -> tuple[Param, ...]:
             length("groove", "Groove depth", "6mm", 1, 50, "depth of the groove in the sides that holds the backing", "Backing", "Groove"),
             length("rear_space", "Space behind", "15mm", 0, 400,
                    "from the back edge of the sides to the back of the backing, for the electronics", "Behind", "Space"),
+            Param("full_coverage", "Full coverage", "choice", "off", choices=("off", "on"),
+                  help="pave the whole opening up to the sides instead of the inside of a contour"),
             Param("segments", "Segments", "int", 8, min=5, max=24, help="segments of the spline of the paving contour",
-                  row="Curve", short="Segments"),
-            Param("coverage", "Coverage %", "int", 50, min=10, max=75,
-                  help="area inside the contour, in % of the visible opening", row="Curve", short="Cover %"),
+                  row="Curve", short="Segments", when="full_coverage=off"),
+            Param("coverage", "Coverage %", "int", 50, min=10, max=85,
+                  help="area inside the contour, in % of the visible opening", row="Curve", short="Cover %", when="full_coverage=off"),
             Param("randomness", "Randomness", "int", 40, min=0, max=100,
-                  help="0: near an ellipse; 100: strongly uneven, with concave segments", row="Shape", short="Random"),
+                  help="0: near an ellipse; 100: strongly uneven, with concave segments", row="Shape", short="Random",
+                  when="full_coverage=off"),
             Param("seed", "Seed", "int", 0, min=0, max=SEEDS - 1,
-                  help="the number of the random draw: type an old one to get its shape back", row="Shape", short="Seed"),
+                  help="the number of the random draw: type an old one to get its shape back", row="Shape", short="Seed",
+                  when="full_coverage=off"),
             Param("cells", "Cells", "int", 25, min=4, max=200, help="approximate number of cells of the paving",
                   row="Cells", short="Count"),
             Param("cell_segments", "Cell segments", "int", 6, min=3, max=16, help="base number of segments of a cell",
@@ -373,7 +379,7 @@ def _frame_params() -> tuple[Param, ...]:
 
 
 # the groups of the form of the framed art
-FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
+FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", ("full_coverage",) + CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
                   ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS + SHAPING_KEYS), ("Colors", COLOR_KEYS),
                   ("Fabrication", PRINT_KEYS), ("Wiring", WIRING_KEYS))
 
@@ -392,6 +398,8 @@ def _options(p: Mapping, keys: tuple) -> tuple:
     for k in FRAME_LENGTHS:
         opts += ["--" + k.replace("_", "-"), fmt_mm(length_mm(p[k]))]
     shaped = keys and p["shaping"] == "on"
+    if p["full_coverage"] == "on":
+        opts.append("--full-coverage")
     for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys + (SHAPING_KEYS if shaped else ()):
         opts += ["--" + k.replace("_", "-"), "%g" % p[k] if isinstance(p[k], float) else str(p[k])]
     return tuple(opts)
@@ -449,8 +457,9 @@ def _size(p: Mapping, *keys: str) -> str:
 
 
 def _draws(p: Mapping) -> str:
-    """The seeds of the contour, the paving and the height map."""
-    return "%d-%d-%d" % (p["seed"], p["paving_seed"], p["map_seed"])
+    """The seeds of the contour, the paving and the height map; "full" for the contour of full coverage."""
+    contour = "full" if p["full_coverage"] == "on" else p["seed"]
+    return "%s-%d-%d" % (contour, p["paving_seed"], p["map_seed"])
 
 
 def _wiring_part() -> Part:

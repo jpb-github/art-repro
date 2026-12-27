@@ -19,7 +19,8 @@ except ImportError:                                  # the copy in the generator
 
 LED_MA = 60                     # a WS2812B at full white
 INJECT_DEFAULT, INJECT_MIN, INJECT_MAX = 50, 2, 500
-LARGEST_CELL = 50.0             # of the automatic cell size of the map
+AUTO_CELL = 10.0                # of the map: fine enough for effects to follow where the LEDs are
+SIDE_MOST = 255                 # cells WLED takes along a side of a matrix
 SMALLEST_CELL = 0.5
 CELL_MAX = 65536                # cells of the map (WLED's limit)
 
@@ -94,10 +95,6 @@ def amps(leds_in_run: int) -> float:
     return leds_in_run * LED_MA / 1000.0
 
 
-def _nearest(places) -> list:
-    return [min(math.dist(p, q) for j, q in enumerate(places) if j != i) for i, p in enumerate(places)]
-
-
 def _cells(leds, x0, y0, cell) -> dict:
     taken = {}
     for led in leds:
@@ -110,8 +107,8 @@ def _cells(leds, x0, y0, cell) -> dict:
 
 def led_map(leds, opening, cell: float = 0.0) -> tuple:
     """(width, height, cell size, map) of the LEDs on a grid over the opening (x0, y0, x1, y1): each cell the index of its LED or
-    -1, row by row from the top left. cell 0: the coarsest size (a multiple of 0.5, at most 50 mm) that puts no two LEDs in
-    one cell."""
+    -1, row by row from the top left. cell 0: AUTO_CELL, more on an opening that would need over SIDE_MOST cells along a side,
+    less (a multiple of 0.5) when two LEDs would share a cell."""
     x0, y0, x1, y1 = opening
     if cell < 0:
         raise WiringError("wire_cell", "must be 0 (automatic) or more")
@@ -121,15 +118,13 @@ def led_map(leds, opening, cell: float = 0.0) -> tuple:
         if not taken and leds:
             raise WiringError("wire_cell", "two LEDs fall in one cell of %g mm: give a smaller size" % size)
     else:
-        size = LARGEST_CELL
-        if len(leds) > 1:
-            size = min(size, math.floor(sorted(_nearest([l.place for l in leds]))[len(leds) // 2] / 0.5) * 0.5)
-        size = max(size, SMALLEST_CELL)
+        lowest = max(SMALLEST_CELL, math.ceil(max(x1 - x0, y1 - y0) / SIDE_MOST * 2) / 2)
+        size = max(AUTO_CELL, lowest)
         taken = _cells(leds, x0, y0, size)
         while not taken and leds:
-            if size <= SMALLEST_CELL:
-                raise WiringError("wire_cell", "LEDs are too near to tell apart on a grid of %g mm" % SMALLEST_CELL)
-            size = max(size - 0.5, SMALLEST_CELL)
+            if size <= lowest:
+                raise WiringError("wire_cell", "LEDs are too near to tell apart on a grid of %g mm" % lowest)
+            size = max(size - 0.5, lowest)
             taken = _cells(leds, x0, y0, size)
     width, height = max(1, math.ceil((x1 - x0) / size)), max(1, math.ceil((y1 - y0) / size))
     if width * height > CELL_MAX:

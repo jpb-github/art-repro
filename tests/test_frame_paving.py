@@ -133,7 +133,7 @@ def test_cells_are_kept_whole_when_mostly_inside_the_contour(outline):
     r = paving(c, outline=outline)
     check_cells(r, c)
     shares = [share_inside(x, c) for x in r.cells]
-    assert min(shares) >= 0.78 and any(s < 0.99 for s in shares)          # never cut: some stick out
+    assert min(shares) >= 0.48 and any(s < 0.8 for s in shares)           # never cut: some stick out, by up to half
 
 
 def covering(result, point):

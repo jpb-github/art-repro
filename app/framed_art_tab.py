@@ -48,7 +48,8 @@ RANDOMIZE_TIPS = {"seed": "Randomize: a new paving contour",
                   "shape_seed": "Randomize the shaping of the elements (3D model only)",
                   "color_seed": "Randomize: a new color map"}
 STANDARD_FILAMENTS = Path(__file__).resolve().parent / "assets" / "filaments.csv"
-MAP_SHAPE = ("width", "height", "border", "segments", "coverage", "randomness", "seed")      # the contour the map fills
+MAP_SHAPE = ("width", "height", "border", "full_coverage", "fit", "segments", "coverage", "randomness",  # the contour the
+             "seed")                                                                                  # map fills
 SLOW_CELLS = {True: 0, False: 100}           # loose (True) or fitted cells: above this number they are computed beside the window
 OUT_OF_DATE = "out of date, press Draw paving"
 COMPUTING = "computing ..."
@@ -386,9 +387,10 @@ class FramedArtTab(QWidget):
             cells = "%d cell%s (asked about %d), average %.1f cm\u00b2, seed %d" % (
                 len(paving.cells), "s" if len(paving.cells) > 1 else "", paving.asked, paving.average / 100, params["paving_seed"])
         colored = self._colors_of(params, c, elements)
+        drawn = "full coverage" if params["full_coverage"] == "on" else "seed %d" % params["seed"]
         self.summary_label.setText("Backing %g x %g mm, %g mm in front of it, %g mm behind (electronics)\n"
-                                   "Contour: seed %d, %s (%.0f cm\u00b2)\nPaving: %s\n%s" % (
-                                       f.backing_w, f.backing_h, f.front_space, f.rear_space, params["seed"], covers, c.area / 100,
+                                   "Contour: %s, %s (%.0f cm\u00b2)\nPaving: %s\n%s" % (
+                                       f.backing_w, f.backing_h, f.front_space, f.rear_space, drawn, covers, c.area / 100,
                                        cells, _heights_text(params, self._map[1], elements))
                                    + ("\n" + colored if colored else ""))
 

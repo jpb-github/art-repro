@@ -82,14 +82,26 @@ def test_the_map_holds_every_led_once_and_holes_are_minus_one():
         assert grid[int(led.place[1] // size) * w + int(led.place[0] // size)] == led.index
 
 
-def test_the_automatic_cell_is_the_coarsest_that_separates_the_leds_and_is_a_multiple_of_half_a_millimetre():
+def test_the_automatic_cell_is_finer_than_10_mm_when_needed_to_separate_the_leds():
     places = [(5, 5), (7, 5.2), (40, 40), (60, 10)]
     leds = tuple(Led(i, i + 1, p, 0) for i, p in enumerate(places))
     w, h, size, grid = led_map(leds, (0, 0, 70, 50))
-    assert size % 0.5 == 0 and size <= 50
+    assert size % 0.5 == 0 and size < 10
     assert sorted(i for i in grid if i >= 0) == [0, 1, 2, 3]
     with pytest.raises(WiringError):
         led_map(leds, (0, 0, 70, 50), size + 5)               # two LEDs in one cell
+
+
+def test_the_automatic_cell_is_10_mm_however_far_apart_the_leds_are():
+    leds = (Led(0, 1, (20, 20), 0), Led(1, 2, (150, 220), 0))
+    w, h, size, grid = led_map(leds, (0, 0, 174, 261))
+    assert (w, h, size) == (18, 27, 10)
+
+
+def test_the_automatic_cell_grows_so_that_no_side_has_more_cells_than_wled_takes():
+    leds = (Led(0, 1, (20, 20), 0), Led(1, 2, (2900, 1900), 0))
+    w, h, size, grid = led_map(leds, (0, 0, 2964, 1964))
+    assert size % 0.5 == 0 and size == 12 and w <= 255 and h <= 255
 
 
 def test_leds_too_near_for_the_smallest_cell_or_a_huge_grid_fail_with_a_message():

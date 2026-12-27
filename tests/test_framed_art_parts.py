@@ -33,7 +33,7 @@ def test_both_parts_share_the_parameters_and_their_defaults():
     assert FRONT.params == MODEL.params and FRONT.tab == MODEL.tab == "framed_art"
     p = FRONT.normalise({})
     assert p == {"width": "300mm", "height": "200mm", "border": "18mm", "depth": "50mm", "backing": "6mm", "groove": "6mm",
-                 "rear_space": "15mm", "segments": 8, "coverage": 50, "randomness": 40, "seed": 0, "cells": 25, "cell_segments": 6,
+                 "rear_space": "15mm", "full_coverage": "off", "segments": 8, "coverage": 50, "randomness": 40, "seed": 0, "cells": 25, "cell_segments": 6,
                  "cell_randomness": 40, "cell_outline": "smooth", "fit": -1.0, "rotation": 15, "paving_seed": 0,
                  "map_style": "curved cuts", "map_order": "neighbours close", "height_min": 5.0, "height_max": 25.0,
                  "height_steps": 3, "map_regions": 8, "map_smoothness": 30, "map_seed": 0, "top_shape": "flat", "top_angle": 25.0,
@@ -63,7 +63,7 @@ def test_equal_requests_share_one_canonical_form():
 
 @pytest.mark.parametrize("raw, param", [({"border": "100"}, "border"), ({"groove": "20"}, "groove"),
                                         ({"rear_space": "44"}, "rear_space"), ({"width": "10"}, "width"),
-                                        ({"segments": "4"}, "segments"), ({"coverage": "80"}, "coverage"),
+                                        ({"segments": "4"}, "segments"), ({"coverage": "90"}, "coverage"),
                                         ({"randomness": "101"}, "randomness"), ({"seed": "abc"}, "seed"),
                                         ({"seed": "1000000"}, "seed"), ({"width": "50", "border": "23"}, "border"),
                                         ({"cells": "3"}, "cells"), ({"cells": "201"}, "cells"), ({"cell_segments": "2"}, "cell_segments"),

@@ -82,7 +82,7 @@ Press **Generate**, tick what you want and choose a folder.
 | Element list with colors | CSV | Which filament each element is printed in (needs colors on) |
 | Color match file | Excel | Real filaments close to your colors, by manufacturer (needs colors on) |
 
-The strand runs through the elements in the order of their numbers, in snake: the first row from left to right, the next from right to left, and so on, so on a reversed row the LED number is not the element number (the diagram shows both). In **Wiring**, set the most LEDs fed from one injection point (50; a LED takes up to 60 mA) and the cell size of the WLED map (0: the coarsest size that puts no two LEDs in one cell).
+The strand runs through the elements in the order of their numbers, in snake: the first row from left to right, the next from right to left, and so on, so on a reversed row the LED number is not the element number (the diagram shows both). In **Wiring**, set the most LEDs fed from one injection point (50; a LED takes up to 60 mA) and the cell size of the WLED map (0: about 10 mm, finer if two LEDs would share a cell).
 
 On the plates, the elements stand on their foot, at least 5 mm apart, and cover at most 80 % of the bed. Each has its number from the 2D map engraved underneath (for inside lighting the shell has no number: it is cut out of the plate of its support, which reads the right way round from below). An element that cannot be printed or engraved is listed in `plates.csv` with the reason. Slicing settings are up to your slicer.
 

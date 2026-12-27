@@ -3,7 +3,7 @@ and the numbered elements with their heights."""
 import json
 
 from f01_rules import FRAME_COLORS, FRAME_DEFAULT, FrameError, plan_frame
-from f02_contour import ContourError, plan_contour
+from f02_contour import FULL_CLEARANCE, ContourError, full_contour, plan_contour
 from f03_paving import PavingError, plan_paving
 from f04_heights import HeightError, plan_height_map
 from f05_elements import give_heights, number_elements
@@ -48,6 +48,7 @@ def add_arguments(ap) -> None:
     for kind, names in ((float, LENGTHS + FLOATS), (int, CONTOUR_INTS + PAVING_INTS + MAP_INTS), (str, TEXTS)):
         for name in names:
             ap.add_argument("--" + name.replace("_", "-"), type=kind, required=True, dest=name)
+    ap.add_argument("--full-coverage", action="store_true", help="pave the whole opening; the contour options take no part")
     ap.add_argument("--paint", default="", help="how the elements are colored, as JSON; not given: not colored")
     ap.add_argument("--frame-color", default=FRAME_DEFAULT, choices=tuple(FRAME_COLORS), help="the finish of the four sides")
     ap.add_argument("--out", required=True)
@@ -56,13 +57,17 @@ def add_arguments(ap) -> None:
 def plan(args) -> tuple:
     """(frame, contour, paving, elements, height map); raises one of ERRORS."""
     frame = plan_frame(**{k: getattr(args, k) for k in LENGTHS})
-    contour = plan_contour(width=frame.width, height=frame.height, opening_w=frame.opening_w, opening_h=frame.opening_h,
-                           **{k: getattr(args, k) for k in CONTOUR_INTS})
+    size = dict(width=frame.width, height=frame.height, opening_w=frame.opening_w, opening_h=frame.opening_h)
+    if args.full_coverage:
+        contour = full_contour(**size, clearance=args.fit if args.fit >= 0 else FULL_CLEARANCE)
+    else:
+        contour = plan_contour(**size, **{k: getattr(args, k) for k in CONTOUR_INTS})
     height_map = plan_height_map(contour_beziers=contour.beziers, style=args.map_style, order=args.map_order,
                                  height_min=args.height_min, height_max=args.height_max, steps=args.height_steps,
                                  regions=args.map_regions, smoothness=args.map_smoothness, seed=args.map_seed)
     paving = plan_paving(contour_beziers=contour.beziers, contour_area=contour.area,
                          opening=(frame.border, frame.border, frame.width - frame.border, frame.height - frame.border),
                          cells=args.cells, segments=args.cell_segments, randomness=args.cell_randomness,
-                         outline=args.cell_outline, fit=args.fit, rotation=args.rotation, seed=args.paving_seed)
+                         outline=args.cell_outline, fit=args.fit, rotation=args.rotation, seed=args.paving_seed,
+                         full=args.full_coverage)
     return frame, contour, paving, give_heights(number_elements(paving.cells), height_map), height_map
