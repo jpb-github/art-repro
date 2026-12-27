@@ -38,6 +38,7 @@ SETTLE_STEPS = 24               # most slides of a settling cell
 SETTLE_GAIN = 0.2               # mm: a slide that brings it less nearer to the middle is not worth making
 TOUCHING = 1e-6                 # mm: a cell this little past a contact is at it (rounding)
 ORIENTATIONS = 8                # turns of a loose cell that are tried, equally spaced from its random one
+SHRINK = (1.0, 0.9, 0.8, 0.7)   # full coverage: shares of its area tried, in turn, for a loose cell that does not fit
 # full coverage, fitted cells
 FULL_INSET = 0.35               # least distance of a place from a side, in spacings
 FULL_APART = 0.6                # and from another place
@@ -687,53 +688,32 @@ def _slid_in(poly, at, box, placed: list, gap: float):
     return None if any(abs(v) > TOUCHING for v in _overshoot(poly, at, box)) else at
 
 
-def _to_the_sides(cells: list, placed: list, gaps: list, box, stop) -> None:
-    """Slides every cell that can reach a side of the rectangle out to it, the outermost first; in two directions for corners."""
-    middle = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
-    for i in sorted(range(len(cells)), key=lambda i: -math.dist(placed[i].centre, middle)):
-        if stop and stop():
-            raise PavingStopped()
-        done = set()                                           # the axes already moved along
-        while True:
-            poly = placed[i].poly
-            xs, ys = zip(*poly)
-            rooms = sorted((room, way) for room, way in (
-                (min(xs) - box[0], (-1.0, 0.0)), (min(ys) - box[1], (0.0, -1.0)),
-                (box[2] - max(xs), (1.0, 0.0)), (box[3] - max(ys), (0.0, 1.0))) if (way[0] == 0.0) not in done)
-            others = placed[:i] + placed[i + 1:]
-            for room, way in rooms:
-                if room <= TOUCHING or _free(poly, placed[i].centre, placed[i].radius, way, room, others, gaps[i]) >= room - TOUCHING:
-                    break
-            else:
-                break
-            dx, dy = way[0] * max(0.0, room), way[1] * max(0.0, room)
-            placed[i] = _Placed([(x + dx, y + dy) for x, y in poly])
-            whole = tuple(tuple((x + dx, y + dy) for x, y in piece) for piece in cells[i].pieces)
-            cells[i] = Cell(whole, cells[i].area, cells[i].layer)
-            done.add(way[0] == 0.0)
-
-
 def _loose(places, region, target, segments, randomness, smooth, fit, rng, stop, box=None) -> list:
     shapes = [_shape(segments, randomness, smooth, target, rng) for _ in places]
     # drawn after the shapes, so that a seed gives the same shapes whatever the fit
     gaps = [fit * rng.random() + 2 * CHORD for _ in places]
     middle = places[0][1:]
-    placed, out, kept = [], [], []                             # kept: the distance of every placed cell
+    placed, out = [], []
     for (layer, x, y), shape, gap in zip(places, shapes, gaps):
         away = math.dist(middle, (x, y))
         way = ((middle[0] - x) / away, (middle[1] - y) / away) if away else (1.0, 0.0)
         best = None
-        for turn in range(ORIENTATIONS if placed else 1):
-            if stop and stop():
-                raise PavingStopped()
-            pieces = _turned(shape, 2 * math.pi * turn / ORIENTATIONS) if turn else shape
-            at, poly = _arrive(pieces, middle, way, placed, gap)
-            if box:                                            # full coverage: wholly inside the rectangle
-                at = _slid_in(poly, at, box, placed, gap)
-                if at is None:
-                    continue
-            if best is None or math.dist(at, middle) < best[0]:
-                best = math.dist(at, middle), at, poly, pieces
+        for share in SHRINK if box else SHRINK[:1]:           # of the area: the largest that fits is kept
+            scale = math.sqrt(share)
+            sized = tuple(tuple((px * scale, py * scale) for px, py in piece) for piece in shape)
+            for turn in range(ORIENTATIONS if placed else 1):
+                if stop and stop():
+                    raise PavingStopped()
+                pieces = _turned(sized, 2 * math.pi * turn / ORIENTATIONS) if turn else sized
+                at, poly = _arrive(pieces, middle, way, placed, gap)
+                if box:                                        # full coverage: wholly inside the rectangle
+                    at = _slid_in(poly, at, box, placed, gap)
+                    if at is None:
+                        continue
+                if best is None or math.dist(at, middle) < best[0]:
+                    best = math.dist(at, middle), at, poly, pieces
+            if best:
+                break
         if best is None:
             continue
         _, at, poly, pieces = best
@@ -742,17 +722,14 @@ def _loose(places, region, target, segments, randomness, smooth, fit, rng, stop,
             continue
         whole = tuple(tuple((px + at[0], py + at[1]) for px, py in piece) for piece in pieces)
         placed.append(_Placed(moved))
-        kept.append(gap)
         out.append(Cell(whole, _pieces_area(whole), layer))
-    if box:
-        _to_the_sides(out, placed, kept, box, stop)
     return out
 
 
 def plan_paving(*, contour_beziers, contour_area: float, opening: tuple, cells: int, segments: int, randomness: float,
                 outline: str, fit: float, rotation: float, seed: int, full: bool = False, stop=None) -> Paving:
     """The paving of the contour for this seed. opening: (left, top, right, bottom) of the visible opening.
-    full: the contour is the rectangle of full coverage; fitted cells tile it, loose ones stay inside and line its sides.
+    full: the contour is the rectangle of full coverage; fitted cells tile it, loose ones stay inside, grouped towards the middle, shrunk where needed.
     Raises PavingError naming the parameter at fault. stop: asked all along the placing of loose cells (the slow ones); when
     it answers true, PavingStopped is raised."""
     for name, value, lo, hi in (("cells", cells, 4, 200), ("cell_segments", segments, 3, 16), ("cell_randomness", randomness, 0, 100),

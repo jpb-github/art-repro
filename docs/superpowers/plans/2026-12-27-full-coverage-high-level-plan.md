@@ -29,6 +29,9 @@ when it starts, done, checked with its targeted tests only, marked done. No comm
   Tests: defaults give the same command lines and names; on the screen the fields hide and the cells are placed again.
 - [x] **6. Generator.** `f06_request.py`: `--full-coverage`, on the command line only when on; manifest; `CLAUDE.md`.
   Tests: screen and generator give the same cells with the option on; a front SVG and a STEP are built with it.
+- [x] **7. Loose cells grouped in the middle** (changes task 4). Same files as task 4: no last pass to the sides; a cell that does
+  not fit is tried with 90, 80 and 70 % of its area (`SHRINK`).
+  Tests: all inside, none overlap, areas from 70 to 100 % of the target with randomness 0.
 
 ## Details
 
@@ -39,8 +42,8 @@ kept in the rectangle. Smooth: a junction on a side is pulled in by the notch de
 randomness); the side of a cell is a curve from each pulled junction to the middle, on the line, leaving it early (not flat along the frame); a frame corner of one
 cell is rounded (a quarter of the cell size).
 
-**Task 4**: in `_loose`, a cell that sticks out is slid in along the overshoot if free (`_free`); when all are placed, each is slid
-towards the nearest side it can reach, then towards the nearest of the other two.
+**Tasks 4 and 7**: in `_loose`, a cell that sticks out is slid in along the overshoot if free (`_free`); when no orientation
+fits, the next smaller share of its area is tried.
 
 ## Review focus
 

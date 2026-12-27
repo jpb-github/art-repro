@@ -41,11 +41,12 @@ rectangle. This is the one case where a cell is cut. The number of cells stays a
 Shapes, fit between cells and the packing towards the middle are as today. Differences:
 
 - a cell is kept only when wholly inside the rectangle; one that would stick out is first slid back in if it has room;
-- afterwards the outer cells are slid out towards their side until they are `fit` from it, without coming nearer than their own
-  distance to another cell.
+- if it has none, it is tried with 90 %, 80 % and 70 % of its area, coming from the middle again each time; the largest that fits is
+  kept, else the cell is left out.
 
-So the outer elements line the sides at the fit distance. Loose shapes still leave gaps, inside and along the sides, and their
-number can differ from the asked one.
+So the elements stay grouped towards the middle and the fit value is the nearest they come to a side. (Changed after use: a last
+pass that slid the outer cells out to the sides spread the elements and opened gaps inside; it is removed.) Loose shapes still
+leave gaps, the ends and corners may stay emptier than the middle, and their number can differ from the asked one.
 
 ## Approaches (smooth fitted cells)
 

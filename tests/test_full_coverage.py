@@ -110,14 +110,16 @@ def test_unusual_frames_with_fitted_cells(width, height, outline):
 
 @pytest.mark.parametrize("fit", [0, 3])
 @pytest.mark.parametrize("outline", ["smooth", "geometric"])
-def test_loose_cells_line_the_sides_at_the_fit_distance(fit, outline):
+def test_loose_cells_stay_inside_and_shrink_by_at_most_30_percent_of_their_area(fit, outline):
     c = rectangle(clearance=fit)
     for seed in (1, 2):
-        r = paving(c, fit=fit, outline=outline, cells=40, seed=seed)
+        r = paving(c, fit=fit, outline=outline, cells=40, seed=seed, randomness=0)     # all of the target area
         check_inside(r, c, 0.03)                                # the curve against the polygon that placed it
         nearest_gaps(r, fit)                                    # asserts that none overlap
-        for k in range(4):                                      # an element exactly `fit` from every side
-            assert sum(sides_reached(x, c, 0.05)[k] for x in r.cells) >= 1
+        shares = [x.area / r.target_area for x in r.cells]
+        assert min(shares) >= 0.7 - 1e-6 and max(shares) <= 1 + 1e-6
+        assert any(s < 0.95 for s in shares)                    # some were shrunk to fit
+        assert sum(s > 0.95 for s in shares) > len(shares) / 2  # most keep their size
         assert len(r.cells) >= 20
 
 
