@@ -4,7 +4,7 @@ Desktop app (PySide6) that generates framed wall art: a wooden frame, its backin
 
 ## State
 
-Version 0.1.0 (released: tag `v0.1.0`, MSI on the GitHub release). One tab, Framed Art.
+Version 0.2.0 (released: tag `v0.2.0`, MSI on the GitHub release). One tab, Framed Art.
 
 Framed Art (`app/framed_art_tab.py`, spec `2026-12-03-framed-art-design.md`, plan `2026-12-03-framed-art-high-level-plan.md`; first step of the wall art of `WORKLOG.md`): a mitred wooden frame whose backing sits in a groove of the sides, with room behind for electronics. Rules and front view shapes in `core/frame_rules.py` (copied as `generators/FramedArt/.../f01_rules.py`), painted by `app/front_view.py`; parts `framed_art_front` (SVG at true size, standard library) and `framed_art_model` (STEP: four sides and the backing, `build_model.py`, CadQuery). CadQuery is a dependency (`requirements.txt`) imported only by that generator. The form-width test needs real fonts (`QT_QPA_PLATFORM=windows`).
 
