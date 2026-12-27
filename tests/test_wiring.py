@@ -130,11 +130,26 @@ def test_the_svg_parses_with_one_cross_per_led_and_one_square_per_injection_and_
     text = svg_wiring((0, 0, 70, 50), [c.pieces for c in cells], leds, points)
     root = ET.fromstring(text)
     ns = "{http://www.w3.org/2000/svg}"
-    assert root.get("width") == "80mm" and root.get("viewBox").split()[2:] == ["80", "82"]
+    assert root.get("width") == "80mm" and root.get("viewBox").split()[2:] == ["80", "77"]
     assert len(root.findall(ns + "polygon")) == 12
     assert sum(1 for l in root.findall(ns + "line") if l.get("stroke") == "#000000") == 24      # two strokes a cross
     assert len([r for r in root.findall(ns + "rect") if r.get("fill") == "#D62828"]) == len(points) + 1   # and the legend
     assert "6 · LED 6" in text and "LED 11" in text
+
+
+def test_the_svg_is_seen_from_the_back_with_one_line_between_leds():
+    import xml.etree.ElementTree as ET
+    from core.wiring import svg_wiring
+    cells = row_of_squares(2, 3)
+    leds = strand(number_rows(cells))
+    root = ET.fromstring(svg_wiring((0, 0, 50, 30), [c.pieces for c in cells], leds, (0,)))
+    ns = "{http://www.w3.org/2000/svg}"
+    wires = [l for l in root.findall(ns + "line") if l.get("stroke") != "#000000"]
+    assert len(wires) == len(leds) - 1 + 1                    # one a step, and the legend
+    assert float(wires[0].get("x1")) == pytest.approx(50 - leds[0].place[0])          # LED 0 is on the right
+    assert float(wires[0].get("x2")) < float(wires[0].get("x1"))
+    labels = [t for t in root.findall(ns + "text") if " · LED " in t.text]
+    assert len(labels) == len(leds) and all(float(t.get("font-size")) >= 4 for t in labels)
 
 
 def test_elements_know_their_row_and_rows_of_groups_them_like_number_rows():

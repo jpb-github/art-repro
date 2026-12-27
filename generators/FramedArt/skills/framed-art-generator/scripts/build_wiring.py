@@ -1,5 +1,5 @@
 """Write the wiring of a framed art: an SVG at true size with a cross at the place of the 5 mm WS2812B LED of every element, the
-strand (data, power and ground lines) and the power injection points, and the WLED ledmap of the LEDs on a hollow matrix.
+strand (one line for the three wires) and the power injection points, seen from the back,, and the WLED ledmap of the LEDs on a hollow matrix.
 
 Usage: python build_wiring.py <the options of build_front_view.py> --out "wiring.svg" --map-out "ledmap.json"
        [--inject 50] [--cell 0]

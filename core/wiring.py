@@ -147,10 +147,10 @@ def ledmap_json(width: int, height: int, grid) -> str:
 
 # the drawing
 CROSS = 4.0                     # mm, each way of the cross
-BUS_OFFSET = 1.5                # of the power lines from the data line
-LEGEND_ROOM = 22.0              # below the opening
+LABEL, FEED_LABEL = 4.5, 3.5    # font sizes of the LED numbering and of the injection points
+LEGEND_ROOM = 17.0              # below the opening
 MARGIN = 5.0
-DATA, POWER, GROUND, CELL_FILL, CELL_LINE = "#1B9E3A", "#D62828", "#222222", "#EDEDED", "#8A8A8A"
+WIRE, POWER, CELL_FILL, CELL_LINE = "#1B9E3A", "#D62828", "#EDEDED", "#8A8A8A"
 
 
 def _line(a, b, color, width, dash="") -> str:
@@ -164,48 +164,46 @@ def _text(x, y, size, text, color="#000000", anchor="start", weight="") -> str:
 
 
 def svg_wiring(opening, cells, leds, points) -> str:
-    """The wiring as an SVG at true size: the opening (x0, y0, x1, y1), the elements (each the pieces of its outline) in grey, a
-    cross at each LED with "element number . LED index", the data line (green), the power line (red) and the ground line
-    (dashed) beside it, a square at each injection point with its run, and a legend below."""
+    """The wiring as an SVG at true size, seen from the back (x mirrored): the opening (x0, y0, x1, y1), the elements (each
+    the pieces of its outline) in grey, a cross at each LED with "element number . LED index", one line for the three wires
+    (5 V, data, ground) from LED to LED, a square at each injection point with its run, and a legend below."""
     x0, y0, x1, y1 = opening
     x, y = x0 - MARGIN, y0 - MARGIN
     w, h = round(x1 - x0 + 2 * MARGIN, 3), round(y1 - y0 + 2 * MARGIN + LEGEND_ROOM, 3)
+
+    def back(point):
+        return x0 + x1 - point[0], point[1]
+
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<svg xmlns="http://www.w3.org/2000/svg" width="%gmm" height="%gmm" viewBox="%g %g %g %g">' % (w, h, x, y, w, h),
            '  <rect x="%g" y="%g" width="%g" height="%g" fill="#FFFFFF" stroke="%s" stroke-width="0.5"/>' % (
                x0, y0, x1 - x0, y1 - y0, "#000000")]
     for pieces in cells:
-        poly = flatten(pieces, CHORDS)
+        poly = [back(p) for p in flatten(pieces, CHORDS)]
         out.append('  <polygon points="%s" fill="%s" stroke="%s" stroke-width="0.3"/>' % (
             " ".join("%.3f,%.3f" % p for p in poly), CELL_FILL, CELL_LINE))
-    for a, b in zip(leds, leds[1:]):
-        (ax, ay), (bx, by) = a.place, b.place
-        length = math.dist(a.place, b.place) or 1.0
-        nx, ny = -(by - ay) / length * BUS_OFFSET, (bx - ax) / length * BUS_OFFSET
-        out.append(_line((ax + nx, ay + ny), (bx + nx, by + ny), POWER, 0.4))
-        out.append(_line((ax - nx, ay - ny), (bx - nx, by - ny), GROUND, 0.4, "1.2 0.8"))
-        out.append(_line(a.place, b.place, DATA, 0.5))
+    places = [back(led.place) for led in leds]
+    for a, b in zip(places, places[1:]):
+        out.append(_line(a, b, WIRE, 0.8))
     half = CROSS / 2
-    for led in leds:
-        px, py = led.place
+    for led, (px, py) in zip(leds, places):
         out.append(_line((px - half, py), (px + half, py), "#000000", 0.3))
         out.append(_line((px, py - half), (px, py + half), "#000000", 0.3))
-        out.append(_text(px + half + 0.5, py + 3 * half / 2, 2.2, "%d · LED %d" % (led.number, led.index)))
+        out.append(_text(px, py + half + LABEL, LABEL, "%d · LED %d" % (led.number, led.index), anchor="middle", weight="b"))
     for k, (first, count) in enumerate(runs(points, len(leds)), 1):
-        px, py = leds[first].place
+        px, py = places[first]
         out.append('  <rect x="%.3f" y="%.3f" width="3.4" height="3.4" fill="%s" stroke="#000000" stroke-width="0.3"/>' % (
             px - 1.7, py - 1.7, POWER))
-        out.append(_text(px - half, py - half - 0.8, 2.4, "+5V %d: %d LEDs, up to %.1f A" % (k, count, amps(count)), POWER, "start", "b"))
+        right = px > (x0 + x1) / 2             # the text runs towards the middle, so that it stays on the drawing
+        out.append(_text(px + half if right else px - half, py - half - 0.8, FEED_LABEL,
+                         "+5V %d: %d LEDs, up to %.1f A" % (k, count, amps(count)), POWER, "end" if right else "start", "b"))
     ly = y1 + MARGIN + 3
-    out.append(_line((x0, ly), (x0 + 10, ly), DATA, 0.5))
-    out.append(_text(x0 + 12, ly + 1, 3, "data (first LED 0, snake in reading order)"))
-    out.append(_line((x0, ly + 5), (x0 + 10, ly + 5), POWER, 0.4))
-    out.append(_text(x0 + 12, ly + 6, 3, "power 5 V"))
-    out.append(_line((x0, ly + 10), (x0 + 10, ly + 10), GROUND, 0.4, "1.2 0.8"))
-    out.append(_text(x0 + 12, ly + 11, 3, "ground"))
+    out.append(_line((x0, ly), (x0 + 10, ly), WIRE, 0.8))
+    out.append(_text(x0 + 12, ly + 1, 3, "3 wires: +5 V, data, ground (first LED 0, snake in reading order)"))
     out.append('  <rect x="%.3f" y="%.3f" width="3.4" height="3.4" fill="%s" stroke="#000000" stroke-width="0.3"/>' % (
-        x0 + 3.3, ly + 13.3, POWER))
-    out.append(_text(x0 + 12, ly + 16, 3, "power injection (%d LEDs at most per feed, %d mA a LED); cross: place of the 5 mm LED"
+        x0 + 3.3, ly + 3.3, POWER))
+    out.append(_text(x0 + 12, ly + 6, 3, "power injection (%d LEDs at most per feed, %d mA a LED)"
                      % (max((n for _, n in runs(points, len(leds))), default=0), LED_MA)))
+    out.append(_text(x0 + 12, ly + 11, 3, "seen from the back; cross: place of the 5 mm LED"))
     out.append("</svg>")
     return "\n".join(out) + "\n"

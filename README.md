@@ -77,7 +77,7 @@ Press **Generate**, tick what you want and choose a folder.
 | 2D map | SVG, true size | Black and white drawing with numbered elements and a cross where each LED hole is drilled, to print and lay out on the backing |
 | Full 3D model | STEP | Frame, backing and every element, for CAD or your slicer |
 | Print files | A folder of STEP plates | The elements for opaque printing or, for inside lighting, hollow with their supports; one color per plate, with `plates.csv` saying where each one is |
-| Wiring diagram | SVG, true size | A cross at the middle of each element for a 5 mm WS2812B LED, the single strand (data green, power red, ground dashed), and the power injection points with the LEDs and current each feeds |
+| Wiring diagram | SVG, true size | Seen from the back: a cross at the middle of each element for a 5 mm WS2812B LED, the single strand (one line for +5 V, data and ground), and the power injection points with the LEDs and current each feeds |
 | WLED map | JSON (`ledmap.json`) | The LEDs on a matrix with holes (-1), to load in WLED as a ledmap; made with the wiring diagram |
 | Element list with colors | CSV | Which filament each element is printed in (needs colors on) |
 | Color match file | Excel | Real filaments close to your colors, by manufacturer (needs colors on) |

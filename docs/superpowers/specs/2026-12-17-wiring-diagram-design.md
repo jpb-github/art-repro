@@ -66,3 +66,9 @@ from `LATER`, which runs the part and keeps its two files. Disabled with a note 
 Exact colors and line widths (keep to the style of `svg_text`), the legend layout, the precise rows function, the test data.
 Tests: LED order and index of a reversed row, centre outside a concave element, injection runs never over the limit, auto cell
 has no collision, JSON holds each index once, copy equals core, SVG parses.
+
+## Change of 2026-12-25 (asked by the user)
+
+The drawing is seen from the back, where the wires are soldered (x mirrored, text not). The three wires are one line.
+The LED numbering is 4.5 mm (was 2.2), centred below the cross; the injection labels 3.5 mm. The WLED map is unchanged:
+it is the piece seen from the front.
