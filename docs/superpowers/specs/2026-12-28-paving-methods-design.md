@@ -73,7 +73,9 @@ A change of method, seed count, stretch or wave hides the drawn cells, like any 
   All bands bend together, so they stay parallel and never cross. Wave 0 gives straight bands.
 - Cell area and count stay about the asked ones; the stretch changes the shape, not the size.
 - The randomness sets the unevenness of the cell lengths and places along their band.
-- Fitted cells: neighbours share their edges, as today. With full coverage they tile the rectangle, cut at its sides.
+- Fitted cells: neighbours share their edges, as today. With full coverage they tile the rectangle: the flow then runs along a
+  side only (horizontal or vertical) and the waves fade out at the two sides along it (changed while building: bands cut at
+  the sides left slivers).
 - Loose cells: each is stretched and lies along the flow (it is not turned to other directions), and slides along its band
   towards the middle, so the bands stay visible (my call). Their gaps follow Max fit mm as today.
 - A large stretch makes narrow elements, harder to print and to number: hence the upper limit of 3.

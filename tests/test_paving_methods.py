@@ -11,7 +11,8 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app.framed_art_tab import FramedArtTab  # noqa: E402
 from core.catalogue import get_part, paving_of  # noqa: E402
-from core.frame_paving import PavingError, _Region, _centroid, _layout, flatten, several_places, spiral_places  # noqa: E402
+from core.elements import number_elements  # noqa: E402
+from core.frame_paving import PavingError, PavingStopped, _Region, _centroid, _layout, flatten, several_places, spiral_places  # noqa: E402
 from core.params import ParamError  # noqa: E402
 from tests.test_frame_paving import check_cells, contour, inside, nearest_gaps, paving, polygon  # noqa: E402
 from tests.test_framed_art_parts import run  # noqa: E402
@@ -309,3 +310,288 @@ def test_a_change_of_method_hides_the_cells_and_rotation_goes_with_rings(qapp):
     tab.form.set_value("paving_method", "Rings")
     assert tab.view.cells() == () or tab.view.cells() == cells
     assert shown(tab, "rotation")
+
+# ---- splitting ----
+
+def split(c=None, **changes):
+    return paving(c, method="splitting", **changes)
+
+
+def same_kind(result):
+    return all(len({len(p) for p in cell.pieces}) == 1 for cell in result.cells)
+
+
+def roundness(cell):
+    """4 pi area / perimeter2: 1 for a circle, 0.785 a square, 0.43 a strip of 1 by 5."""
+    poly = polygon(cell)
+    return 4 * math.pi * cell.area / sum(math.dist(a, b) for a, b in zip(poly, poly[1:] + poly[:1])) ** 2
+
+
+def check_tiling(result, c, seed=0):
+    """Points of the contour are in exactly one cell, points outside in none."""
+    rng = random.Random(seed)
+    outline = flatten(c.beziers, 40)
+    polys = [polygon(x, 40) for x in result.cells]
+    wrong = 0
+    for _ in range(1500):
+        p = (rng.uniform(18, 282), rng.uniform(18, 182))
+        wrong += sum(inside(p, q) for q in polys) != inside(p, outline)
+    assert wrong <= 1                                          # a point on a flattened line
+
+
+@pytest.mark.parametrize("cells", [4, 25, 80, 200])
+@pytest.mark.parametrize("outline, randomness", [("smooth", 40), ("smooth", 100), ("geometric", 0), ("geometric", 100)])
+def test_splitting_gives_exactly_the_asked_cells_and_fills_the_contour(cells, outline, randomness):
+    c = contour()
+    r = split(c, cells=cells, outline=outline, randomness=randomness)
+    assert len(r.cells) == cells and same_kind(r)
+    check_cells(r, c)
+    assert sum(x.area for x in r.cells) == pytest.approx(c.area, rel=1e-3)
+    check_tiling(r, c)
+
+
+def test_splitting_without_randomness_gives_equal_areas():
+    r = split(cells=25, randomness=0)
+    areas = [x.area for x in r.cells]
+    assert max(areas) <= 1.03 * min(areas)
+    assert max(x.area for x in split(cells=25, randomness=100).cells) > 1.5 * min(x.area for x in split(cells=25, randomness=100).cells)
+
+
+def test_splitting_follows_the_seed():
+    assert split(seed=4) == split(seed=4)
+    assert split(seed=4).cells != split(seed=5).cells
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_splitting_a_concave_contour_keeps_every_piece(seed):
+    c = contour(randomness=100, segments=10, seed=seed, coverage=60)
+    for cells in (9, 60):
+        r = split(c, cells=cells, randomness=100)
+        assert len(r.cells) == cells
+        check_cells(r, c)
+        assert min(x.area for x in r.cells) > 0.15 * c.area / cells
+        assert sum(x.area for x in r.cells) == pytest.approx(c.area, rel=1e-3)
+        check_tiling(r, c)
+
+
+@pytest.mark.parametrize("cells", [25, 120])
+def test_splitting_cells_are_not_too_thin_and_can_be_numbered(cells):
+    for seed in (1, 2, 3):
+        r = split(cells=cells, randomness=100, seed=seed)
+        assert min(roundness(x) for x in r.cells) > 0.3
+        elements = number_elements(r.cells)
+        assert min(e.room for e in elements) > 0.18 * math.sqrt(r.target_area)
+
+
+@pytest.mark.parametrize("outline", ["smooth", "geometric"])
+@pytest.mark.parametrize("fit", [0, 3])
+def test_splitting_with_a_gap(outline, fit):
+    c = contour()
+    r = split(c, cells=40, fit=fit, outline=outline, randomness=70)
+    assert len(r.cells) == 40 and same_kind(r)
+    check_cells(r, c)
+    gaps = nearest_gaps(r, fit)                                # asserts that none overlap
+    assert max(gaps) <= fit + 0.07
+    assert sum(x.area for x in r.cells) <= c.area * (1 + 1e-6)
+    if fit:
+        assert max(gaps) > 1 and sum(x.area for x in r.cells) < 0.98 * c.area
+
+
+def test_splitting_tiles_the_rectangle_of_full_coverage():
+    c = rectangle()
+    r = full_paving(c, method="splitting", outline="geometric", cells=40)
+    check_inside(r, c)
+    assert len(r.cells) == 40 and all(len(p) == 2 for x in r.cells for p in x.pieces)
+    assert sum(x.area for x in r.cells) == pytest.approx(c.area, rel=1e-6)
+    loose = full_paving(c, method="splitting", fit=2, cells=30)
+    check_inside(loose, c)
+    assert len(loose.cells) == 30
+    nearest_gaps(loose, 2)
+
+
+@pytest.mark.parametrize("fit", [-1, 20])
+def test_splitting_a_narrow_frame(fit):
+    c = contour(width=600, height=80, opening_w=564, opening_h=44)
+    for cells in (4, 200):
+        r = split(c, opening=(18, 18, 582, 62), cells=cells, fit=fit)
+        assert len(r.cells) == cells
+        check_cells(r, c, (18, 18, 582, 62))
+
+
+def test_splitting_can_be_stopped():
+    with pytest.raises(PavingStopped):
+        split(cells=40, stop=lambda: True)
+
+
+def test_splitting_is_offered_as_a_method(qapp, tmp_path):
+    p = FRONT.normalise({"seed": "1", "paving_method": "Splitting", "cells": "20"})
+    args = FRONT.invocation(p, "out").args
+    assert args[args.index("--paving-method") + 1] == "splitting" and "--seed-count" not in args
+    assert FRONT.output_names(p) == ("Framed Art front 300x200 seed 1-0-0 splitting.svg",)
+    inv = FRONT.invocation(p, tmp_path)
+    r = run("build_front_view.py", inv.args, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = (tmp_path / inv.outputs[0]).read_text(encoding="utf-8")
+    assert len(paving_of(p).cells) == 20 and "%.4f,%.4f" % paving_of(p).cells[-1].pieces[0][0] in text
+    tab = FramedArtTab()
+    tab.form.set_open("Shapes", True)
+    tab.form.set_value("paving_method", "Splitting")
+    assert not any(shown(tab, n) for n in ("rotation", "seed_count", "spiral_growth"))
+    made = place(tab, cells="12")
+    assert tab.view.cells() == drawn(made.cells)
+
+# ---- flowing bands ----
+
+def flow(c=None, **changes):
+    return paving(c, method="flowing bands", **changes)
+
+
+def shape_of(cell):
+    """(how much longer than wide, the direction of the long side in radians) of a cell, from the spread of its area."""
+    poly = polygon(cell)
+    cx, cy = _centroid(poly)
+    xx = yy = xy = 0.0
+    for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
+        ax, ay, bx, by = ax - cx, ay - cy, bx - cx, by - cy
+        cross = ax * by - bx * ay
+        xx += cross * (ax * ax + ax * bx + bx * bx) / 12
+        yy += cross * (ay * ay + ay * by + by * by) / 12
+        xy += cross * (ax * by + 2 * ax * ay + 2 * bx * by + bx * ay) / 24
+    half = math.hypot((xx - yy) / 2, xy)
+    mean = (xx + yy) / 2
+    return math.sqrt((abs(mean) + half) / (abs(mean) - half)), math.atan2(2 * xy, xx - yy) / 2
+
+
+def apart(a, b):
+    """The angle between two directions of lines, in degrees."""
+    return abs((math.degrees(a - b) + 90) % 180 - 90)
+
+
+def middle_of(values):
+    return sorted(values)[len(values) // 2]
+
+
+def covered(result, c, box=(18, 18, 282, 182), samples=1500):
+    """The most cells a point of the box is in."""
+    rng = random.Random(0)
+    polys = [polygon(x, 40) for x in result.cells]
+    return max(sum(inside((rng.uniform(box[0], box[2]), rng.uniform(box[1], box[3])), q) for q in polys) for _ in range(samples))
+
+
+@pytest.mark.parametrize("cells", [25, 80, 200])
+@pytest.mark.parametrize("outline, randomness, wave", [("smooth", 40, 50), ("geometric", 100, 100), ("smooth", 0, 0)])
+def test_flowing_bands_give_about_the_asked_cells(cells, outline, randomness, wave):
+    c = contour()
+    r = flow(c, cells=cells, outline=outline, randomness=randomness, wave=wave)
+    assert 0.7 * cells <= len(r.cells) <= 1.3 * cells and same_kind(r)
+    assert r.average == pytest.approx(r.target_area, rel=0.15)
+    check_cells(r, c)
+    assert covered(r, c) == 1
+
+
+@pytest.mark.parametrize("stretch", [1.5, 2, 3])
+def test_straight_even_bands_have_cells_of_the_stretch_all_one_way(stretch):
+    r = flow(cells=60, wave=0, randomness=0, stretch=stretch)
+    shapes = [shape_of(x) for x in r.cells]
+    assert all(s == pytest.approx(stretch, rel=0.02) for s, _ in shapes)
+    assert all(apart(a, shapes[0][1]) < 0.5 for _, a in shapes)
+    assert all(len(p) == 2 for x in r.cells for p in x.pieces)
+
+
+@pytest.mark.parametrize("changes", [{}, {"randomness": 100, "wave": 100}, {"fit": 0}, {"fit": 3, "outline": "geometric"}])
+def test_flowing_cells_are_longer_than_wide(changes):
+    r = flow(cells=60, stretch=2.5, **changes)
+    assert 1.8 <= middle_of([shape_of(x)[0] for x in r.cells]) <= 3.3
+
+
+def test_the_paving_seed_draws_the_direction_and_the_waves():
+    directions = [shape_of(flow(wave=0, randomness=0, seed=s).cells[0])[1] for s in range(1, 7)]
+    assert max(apart(a, directions[0]) for a in directions) > 30
+    assert flow(seed=4) == flow(seed=4) and flow(seed=4).cells != flow(seed=5).cells
+    wavy, straight = flow(wave=100, randomness=0), flow(wave=0, randomness=0)
+    assert wavy.cells != straight.cells and any(len(p) == 4 for x in wavy.cells for p in x.pieces)
+
+
+@pytest.mark.parametrize("cells", [8, 40, 200])
+@pytest.mark.parametrize("outline, randomness, wave", [("smooth", 40, 50), ("geometric", 100, 100), ("smooth", 0, 0)])
+def test_flowing_bands_tile_the_rectangle_of_full_coverage(cells, outline, randomness, wave):
+    c = rectangle()
+    for seed in (1, 2):                                        # one along each side
+        r = full_paving(c, method="flowing bands", cells=cells, outline=outline, randomness=randomness, wave=wave, seed=seed)
+        check_inside(r, c)
+        assert 0.7 * cells <= len(r.cells) <= 1.35 * cells
+        assert sum(x.area for x in r.cells) == pytest.approx(c.area, rel=2e-3)
+        assert covered(r, c, (19, 19, 281, 181), 600) == 1
+        assert min(x.area for x in r.cells) > 0.3 * r.target_area
+
+
+@pytest.mark.parametrize("changes", [{"fit": 0, "cells": 40}, {"fit": 3, "cells": 60, "wave": 100, "randomness": 100},
+                                     {"fit": 0, "cells": 120, "outline": "geometric", "wave": 100}])
+def test_loose_flowing_cells_do_not_overlap(changes):
+    c = contour()
+    r = flow(c, **changes)
+    check_cells(r, c)
+    assert len(r.cells) >= 0.5 * r.asked
+    gaps = nearest_gaps(r, changes["fit"])                     # asserts that none overlap
+    assert middle_of(gaps) <= changes["fit"] + 1
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_loose_flowing_cells_stay_inside_the_rectangle_of_full_coverage(seed):
+    c = rectangle()
+    r = full_paving(c, method="flowing bands", fit=1, cells=40, wave=100, seed=seed)
+    check_inside(r, c)
+    nearest_gaps(r, 1)
+    assert len(r.cells) >= 0.6 * 40
+
+
+@pytest.mark.parametrize("fit", [-1, 0])
+def test_flowing_bands_in_a_narrow_frame(fit):
+    c = contour(width=600, height=80, opening_w=564, opening_h=44)
+    for cells in (12, 200):
+        r = flow(c, opening=(18, 18, 582, 62), cells=cells, fit=fit, stretch=3, wave=100)
+        check_cells(r, c, (18 - 0.025, 18 - 0.025, 582 + 0.025, 62 + 0.025))
+    assert r.cells
+
+
+@pytest.mark.parametrize("fit", [-1, 0])
+def test_flowing_bands_can_be_stopped(fit):
+    with pytest.raises(PavingStopped):
+        flow(cells=40, fit=fit, stop=lambda: True)
+
+
+@pytest.mark.parametrize("changes, param", [({"stretch": 1.4}, "band_stretch"), ({"stretch": 3.1}, "band_stretch"),
+                                            ({"wave": 101}, "band_wave")])
+def test_a_band_setting_out_of_range_is_refused(changes, param):
+    with pytest.raises(PavingError) as e:
+        flow(**changes)
+    assert e.value.param == param
+
+
+def test_the_band_settings_go_with_flowing_bands_only(qapp, tmp_path):
+    rings = FRONT.normalise({"band_stretch": "3", "band_wave": "90"})
+    p = FRONT.normalise({"seed": "1", "paving_method": "Flowing Bands", "band_stretch": "2.5", "band_wave": "90", "cells": "20"})
+    assert rings["band_stretch"] == 2 and rings["band_wave"] == 50
+    assert p["band_stretch"] == 2.5 and p["band_wave"] == 90
+    assert not {"--band-stretch", "--band-wave"} & set(FRONT.invocation(rings, "out").args)
+    args = FRONT.invocation(p, "out").args
+    assert float(args[args.index("--band-stretch") + 1]) == 2.5 and args[args.index("--band-wave") + 1] == "90"
+    assert FRONT.output_names(p) == ("Framed Art front 300x200 seed 1-0-0 flowing bands.svg",)
+    for bad in ({"band_stretch": "4"}, {"band_wave": "101"}):
+        with pytest.raises(ParamError):
+            FRONT.normalise({"paving_method": "flowing bands", **bad})
+    inv = FRONT.invocation(p, tmp_path)
+    r = run("build_front_view.py", inv.args, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = (tmp_path / inv.outputs[0]).read_text(encoding="utf-8")
+    assert "%.4f,%.4f" % paving_of(p).cells[-1].pieces[0][0] in text
+    tab = FramedArtTab()
+    tab.form.set_open("Shapes", True)
+    assert not shown(tab, "band_stretch") and not shown(tab, "band_wave")
+    tab.form.set_value("paving_method", "Flowing Bands")
+    assert shown(tab, "band_stretch") and shown(tab, "band_wave")
+    assert not any(shown(tab, n) for n in ("rotation", "seed_count", "spiral_growth"))
+    made = place(tab, cells="12")
+    assert tab.view.cells() == drawn(made.cells)
+    tab.form.set_value("band_wave", "10")
+    assert tab.view.cells() == ()

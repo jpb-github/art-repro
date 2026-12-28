@@ -4,6 +4,18 @@ nothing of the app but the contour module; generators/FramedArt/skills/framed-ar
 Layout: a cell has the area contour area / asked number. Every method gives each cell a place; the cells are then made from
 the places.
 
+splitting: no places. The contour is cut in two, then each piece again, until there is one piece for every cell. A piece that
+is to hold n cells is cut into n // 2 and the rest, its area shared in that proportion, across its long axis; the randomness makes
+the shares uneven, tilts the cut and makes it wavy (smooth) or zigzag (geometric). The outer edges are the contour itself. With a
+fit of 0 or more the two pieces of a cut are a gap apart, drawn for each cut from 0 to `fit`.
+
+flowing bands: the cells are strung along parallel wavy lines, each `stretch` times as long as the band is high. The paving seed
+draws the direction and the waves; `wave` is their height, 0 for straight bands. All of it is laid out in flat coordinates (u
+along the flow, v across) and bent by moving every point across by the height of the wave at u, which keeps every area. Fitted
+cells are the pieces of the bands between cross edges; loose ones are stretched shapes that slide along their band towards the
+middle. With full coverage the flow runs along a side of the rectangle and the waves fade to nothing at the two sides it runs
+along, so that the bands tile it.
+
 spiral: place n is n golden angles round the first one, at a distance growing as the square root of n, so that every place has one
 cell area (a sunflower head). With a growth of g percent the cells get wider outwards: at the farthest point of the contour they
 are 1 + g / 100 times as wide as at the middle, and the middle ones are so much smaller that the number stays about the asked one.
@@ -38,7 +50,7 @@ try:
 except ImportError:                                  # the copy in the generator folder
     from f02_contour import _area as _bezier_area, _beziers, _control_polygon, _dented
 
-METHODS = ("rings", "several seeds", "spiral")
+METHODS = ("rings", "several seeds", "spiral", "splitting", "flowing bands")
 SEED_APART = 2.0                # spacings between two of several seeds, when they fit
 SEED_INSIDE = 1.5               # spacings from a seed to the outline, when they fit
 NEAR = 0.8                      # spacings: a ring place of one seed nearer than this to a taken one is left out
@@ -55,6 +67,24 @@ SETTLE_GAIN = 0.2               # mm: a slide that brings it less nearer to the 
 TOUCHING = 1e-6                 # mm: a cell this little past a contact is at it (rounding)
 ORIENTATIONS = 8                # turns of a loose cell that are tried, equally spaced from its random one
 SHRINK = (1.0, 0.9, 0.8, 0.7)   # full coverage: shares of its area tried, in turn, for a loose cell that does not fit
+# splitting
+TILT = 35                       # degrees: the most a cut is turned from the short axis of its piece, at randomness 100
+UNEVEN = 0.9                    # the most a share of the area is changed at randomness 100, both ways together
+WAVE = 0.1                      # height of a wavy cut at randomness 100, in cell sizes
+ROUND = 0.45                    # a piece is too thin below this 4 pi area / perimeter2
+SHARP = 40                      # degrees: the sharpest corner a cut should make
+SIDE = 0.25                     # the shortest side a cut should make, in cell sizes
+SMALL, LARGE = 0.6, 1.6         # area of a single cell, in average cells; n cells vary sqrt(n) times less
+DRAWS = 10                      # cuts drawn before the other directions are tried
+# flowing bands
+BEND = 0.055                    # height of the wave at wave 100, in wavelengths
+RIPPLE = 0.35                   # of a second wave, 2.3 times as short, in heights of the first
+FADE = 0.11                     # full coverage: most height of the wave, in widths of the rectangle across the flow
+ALONG = 24                      # joints of a band line to a wavelength
+UNEQUAL = 0.6                   # of the length of a cell at randomness 100, both ways together
+SLANT = 0.25                    # most lean of a cross edge at randomness 100, in band heights
+LOOSE_BAND = 1.15               # loose cells: height of a band, in heights of a fitted one (their shapes are not flat)
+BENT_GAP = 0.25                 # mm: least gap of loose cells, more than what bending them can bring them nearer
 # full coverage, fitted cells
 FULL_INSET = 0.35               # least distance of a place from a side, in spacings
 FULL_APART = 0.6                # and from another place
@@ -863,16 +893,555 @@ def _loose(places, sizes, homes, near_start: bool, region, target, segments, ran
     return out
 
 
+# ---- splitting ----
+#
+# A face is a list of pieces (lines of 2 points, cubic Beziers of 4) that go round it with a positive area.
+
+def _point(piece, t: float) -> tuple:
+    if len(piece) == 2:
+        (ax, ay), (bx, by) = piece
+        return ax + (bx - ax) * t, ay + (by - ay) * t
+    (ax, ay), (bx, by), (cx, cy), (dx, dy) = piece
+    u = 1 - t
+    a, b, c, d = u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t
+    return a * ax + b * bx + c * cx + d * dx, a * ay + b * by + c * cy + d * dy
+
+
+def _cut_piece(piece, t: float) -> tuple:
+    """The two parts of a piece, before and after t."""
+    mix = lambda p, q: (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+    if len(piece) == 2:
+        m = mix(*piece)
+        return (piece[0], m), (m, piece[1])
+    a, b, c, d = piece
+    ab, bc, cd = mix(a, b), mix(b, c), mix(c, d)
+    abc, bcd = mix(ab, bc), mix(bc, cd)
+    m = mix(abc, bcd)
+    return (a, ab, abc, m), (m, bcd, cd, d)
+
+
+def _reversed(pieces) -> list:
+    return [p[::-1] for p in reversed(pieces)]
+
+
+def _is_straight(piece) -> bool:
+    if len(piece) == 2:
+        return True
+    a, b, c, d = piece
+    return all(math.dist(p, q) < 1e-7 for p, q in zip((b, c), _straight(a, d)[1:3]))
+
+
+def _face_area(face) -> float:
+    total = 0.0
+    for piece in face:
+        if len(piece) == 2:
+            total += (piece[0][0] * piece[1][1] - piece[1][0] * piece[0][1]) / 2
+            continue
+        for t, w in ((0.5 - math.sqrt(0.15), 5 / 18), (0.5, 4 / 9), (0.5 + math.sqrt(0.15), 5 / 18)):
+            x, y = _point(piece, t)
+            dx, dy = (3 * ((1 - t) ** 2 * (piece[1][k] - piece[0][k]) + 2 * (1 - t) * t * (piece[2][k] - piece[1][k])
+                           + t * t * (piece[3][k] - piece[2][k])) for k in (0, 1))
+            total += w * (x * dy - y * dx) / 2
+    return total
+
+
+def _long_axis(poly) -> float:
+    """The direction in which the area of the polygon spreads most (radians)."""
+    cx, cy = _centroid(poly)
+    xx = yy = xy = 0.0
+    for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
+        ax, ay, bx, by = ax - cx, ay - cy, bx - cx, by - cy
+        cross = ax * by - bx * ay
+        xx += cross * (ax * ax + ax * bx + bx * bx) / 12
+        yy += cross * (ay * ay + ay * by + by * by) / 12
+        xy += cross * (ax * by + 2 * ax * ay + 2 * bx * by + bx * ay) / 24
+    return math.atan2(2 * xy, xx - yy) / 2
+
+
+class _Wave:
+    """The curve v = c + f(u) of a cut, u along it and v across: a sine when smooth, a zigzag when not."""
+
+    def __init__(self, angle: float, height: float, length: float, phase: float, smooth: bool):
+        self.cos, self.sin = math.cos(angle), math.sin(angle)
+        self.height, self.length, self.phase, self.smooth = height, length, phase, smooth
+
+    def __call__(self, u: float) -> float:
+        if not self.height:
+            return 0.0
+        a = (u / self.length + self.phase) % 1
+        return self.height * (math.sin(2 * math.pi * a) if self.smooth else 4 * abs((a + 0.25) % 1 - 0.5) * -1 + 1)
+
+    def across(self, p) -> tuple:
+        """(u, v - f(u)) of a point: in these coordinates the cut is a straight line, and areas are the same."""
+        u = p[0] * self.cos + p[1] * self.sin
+        return u, p[1] * self.cos - p[0] * self.sin - self(u)
+
+    def at(self, u: float, v: float) -> tuple:
+        return u * self.cos - v * self.sin, u * self.sin + v * self.cos
+
+    def pieces(self, u0: float, u1: float, c: float, p0, p1) -> list:
+        """The curve from u0 to u1 (p0 and p1: its two ends, as found on the face)."""
+        if not self.height:
+            return [(p0, p1)]
+        step = self.length / (4 if self.smooth else 2)
+        start = -self.phase * self.length + (0 if self.smooth else step / 2)
+        cuts = [start + k * step for k in range(math.floor((u0 - start) / step) + 1, math.ceil((u1 - start) / step))]
+        us = [u0] + [u for u in cuts if u0 + 0.05 < u < u1 - 0.05] + [u1]
+        points = [p0] + [self.at(u, c + self(u)) for u in us[1:-1]] + [p1]
+        if not self.smooth:
+            return [(p, q) for p, q in zip(points, points[1:])]
+        slope = lambda u: self.height * 2 * math.pi / self.length * math.cos(2 * math.pi * (u / self.length + self.phase))
+        out = []
+        for a, b, p, q in zip(us, us[1:], points, points[1:]):
+            h = (b - a) / 3
+            out.append((p, (p[0] + h * (self.cos - slope(a) * self.sin), p[1] + h * (self.sin + slope(a) * self.cos)),
+                        (q[0] - h * (self.cos - slope(b) * self.sin), q[1] - h * (self.sin + slope(b) * self.cos)), q))
+        return out
+
+
+def _warped(face, wave: _Wave) -> list:
+    """(piece, t, u, v) of points all round the face, in the coordinates of the cut."""
+    out = []
+    for i, piece in enumerate(face):
+        length = sum(math.dist(a, b) for a, b in zip(piece, piece[1:]))
+        steps = max(1 if len(piece) == 2 and not wave.height else 6,
+                    math.ceil(8 * length / wave.length) if wave.height else 0)
+        out += [(i, s / steps, *wave.across(_point(piece, s / steps))) for s in range(steps)]
+    return out
+
+
+def _chords(points, c: float) -> list:
+    """The stretches of the line v = c inside the polygon of _warped: pairs of (u, edge, share of the edge)."""
+    hits = []
+    for k, (p, q) in enumerate(zip(points, points[1:] + points[:1])):
+        if (p[3] > c) != (q[3] > c):
+            s = (c - p[3]) / (q[3] - p[3])
+            hits.append((p[2] + s * (q[2] - p[2]), k, s))
+    hits.sort()
+    return list(zip(hits[::2], hits[1::2]))
+
+
+def _below(points, chord, c: float) -> float:
+    """The area on the v < c side of the chord: the polygon from its first end round to its second one (the face goes round
+    with a positive area, so that side is this one)."""
+    (u0, i, _), (u1, j, _) = chord
+    loop = [(u0, c)]
+    k = i
+    while k != j:
+        k = (k + 1) % len(points)
+        loop.append(points[k][2:])
+    loop.append((u1, c))
+    return _signed_area(loop)
+
+
+def _find_cut(points, share: float):
+    """(c, chord) of the line v = c that leaves `share` of the area below it, as near as a chord can; None when there is none."""
+    total = _signed_area([p[2:] for p in points])
+    low, high = min(p[3] for p in points), max(p[3] for p in points)
+    best = None
+    step = (high - low) / 24
+    centre, half = (low + high) / 2, (high - low) / 2
+    for _ in range(3):
+        for k in range(25):
+            c = centre - half + 2 * half * (k + 0.5) / 25
+            for chord in _chords(points, c):
+                miss = abs(_below(points, chord, c) - share * total)
+                if best is None or miss < best[0]:
+                    best = miss, c, chord
+        if best is None:
+            return None
+        centre, half, step = best[1], step, step / 8
+    return best[1], best[2]
+
+
+def _meet(face, wave: _Wave, c: float, u: float) -> tuple:
+    """The two faces that the stretch of the curve nearest to u cuts the face into, the one with v < c + f(u) first;
+    None when the curve does not cross the face there."""
+    points = _warped(face, wave)
+    chords = _chords(points, c)
+    if not chords:
+        return None
+    chord = min(chords, key=lambda ch: max(ch[0][0] - u, u - ch[1][0], 0.0))
+    ends = []
+    for _, k, _ in chord:                                      # the exact place on the piece
+        i, t = points[k][0], points[k][1]
+        following = points[(k + 1) % len(points)]
+        t1 = following[1] if following[0] == i else 1.0
+        low, high = t, t1
+        under = points[k][3] > c
+        for _ in range(40):
+            middle = (low + high) / 2
+            low, high = (middle, high) if (wave.across(_point(face[i], middle))[1] > c) == under else (low, middle)
+        ends.append((i, low))
+    (i, s), (j, t) = ends
+    p, q = _point(face[i], s), _point(face[j], t)
+    u0, u1 = wave.across(p)[0], wave.across(q)[0]
+    if u1 - u0 < 0.1:
+        return None
+
+    def walk(i, s, j, t, first, last):
+        """The pieces of the face from (i, s) on to (j, t); first and last: the two ends."""
+        if i == j and s < t:
+            part = _cut_piece(face[i], t)[0]
+            out = [_cut_piece(part, s / t)[1]]
+        else:
+            out = [_cut_piece(face[i], s)[1]]
+            k = (i + 1) % len(face)
+            while k != j:
+                out.append(face[k])
+                k = (k + 1) % len(face)
+            out.append(_cut_piece(face[j], t)[0])
+        out[0] = (first,) + out[0][1:]
+        out[-1] = out[-1][:-1] + (last,)
+        return [x for x in out if math.dist(x[0], x[-1]) > 1e-7 or math.dist(x[0], x[1]) > 1e-7]
+
+    curve = wave.pieces(u0, u1, c, p, q)
+    one = walk(i, s, j, t, p, q) + _reversed(curve)
+    other = walk(j, t, i, s, q, p) + curve
+    return one, other
+
+
+def _split_face(face, wave: _Wave, c: float, u: float, gap: float) -> tuple:
+    """The two pieces of the cut; with a gap the face is cut along c + gap / 2 and what is left along c - gap / 2, and the strip
+    between is dropped. Without room for the gap they touch."""
+    if gap:
+        first = _meet(face, wave, c + gap / 2, u)
+        second = first and _meet(first[0], wave, c - gap / 2, u)
+        if second:
+            return second[0], first[1]
+    return _meet(face, wave, c, u)
+
+
+def _score(face, ends, size: float) -> float:
+    """1 or more: the piece is neither too thin nor, where the cut meets the old outline (`ends`), too sharp or short."""
+    poly = flatten(face, 8)
+    around = sum(math.dist(a, b) for a, b in zip(poly, poly[1:] + poly[:1]))
+    score = 4 * math.pi * _face_area(face) / around ** 2 / ROUND
+    corners = []                                               # (the piece that starts there, the interior angle)
+    for k, piece in enumerate(face):
+        before = face[k - 1]
+        ax, ay = next(((piece[0][0] - p[0], piece[0][1] - p[1]) for p in before[::-1] if math.dist(p, piece[0]) > 1e-6), (0, 0))
+        bx, by = next(((p[0] - piece[0][0], p[1] - piece[0][1]) for p in piece if math.dist(p, piece[0]) > 1e-6), (0, 0))
+        turn = math.degrees(math.atan2(ax * by - ay * bx, ax * bx + ay * by))
+        if abs(turn) > 20 or any(math.dist(piece[0], e) < 1e-6 for e in ends):
+            corners.append((k, 180 - turn))
+    for n, (k, angle) in enumerate(corners):
+        if any(math.dist(face[k][0], e) < 1e-6 for e in ends):
+            score = min(score, angle / SHARP)
+            for m in (n - 1, n):                               # the side before this corner and the one after
+                first, last = corners[m][0], corners[(m + 1) % len(corners)][0]
+                length, i = 0.0, first
+                while True:
+                    length += sum(math.dist(a, b) for a, b in zip(face[i], face[i][1:]))
+                    i = (i + 1) % len(face)
+                    if i == last:
+                        break
+                score = min(score, length / (SIDE * size))
+    return score
+
+
+def _bounds(n: int) -> tuple:
+    """The least and most area of a piece for n cells, in average cells a cell: the more cells, the nearer the average."""
+    return 1 - (1 - SMALL) / math.sqrt(n), 1 + (LARGE - 1) / math.sqrt(n)
+
+
+def _cut(face, share: float, counts: tuple, size: float, segments: int, randomness: float, smooth: bool, gap: float,
+         rng: random.Random) -> tuple:
+    """The two pieces of the face, the one that is to hold `share` of its area and counts[0] cells first."""
+    across = _long_axis(flatten(face, 8)) + math.pi / 2
+    amount = randomness / 100
+    length = size * min(4.0, max(0.75, 12 / segments))
+    best = None
+    for attempt in range(DRAWS + 11):
+        if attempt < DRAWS:
+            angle = across + math.radians(TILT) * amount * (2 * rng.random() - 1)
+            height = min(WAVE * size * amount * (0.5 + rng.random()), length / 12) * (1 if attempt < DRAWS // 2 else 0.4)
+        else:                                                  # the other directions, straight
+            angle, height = across + math.pi * (attempt - DRAWS + 1) / 12, 0.0
+        flip = rng.random() < 0.5                              # which side gets the first share
+        wave = _Wave(angle, height, length, rng.random(), smooth)
+        found = _find_cut(_warped(face, wave), 1 - share if flip else share)
+        if not found:
+            continue
+        c, ((u0, _, _), (u1, _, _)) = found
+        met = _split_face(face, wave, c, (u0 + u1) / 2, gap)
+        if not met:
+            continue
+        one, other = met
+        if _face_area(one) <= 0 or _face_area(other) <= 0:
+            continue
+        ends = [p for f in (one, other) for p in _new_corners(face, f)]
+        kept, rest = (other, one) if flip else (one, other)
+        score = min(_score(one, ends, size), _score(other, ends, size),
+                    *(_face_area(f) / n / (size * size) / _bounds(n)[0] for f, n in zip((kept, rest), counts)))
+        if best is None or score > best[0]:
+            best = score, (other, one) if flip else (one, other)
+        if score >= 1:
+            break
+    if best is None:
+        raise PavingError("cells", "the contour cannot be split into so many cells")
+    return best[1]
+
+
+def _new_corners(face, part) -> list:
+    """The corners of a part of the face that the face did not have."""
+    old = [p[0] for p in face]
+    return [p[0] for k, p in enumerate(part)
+            if all(math.dist(p[0], q) > 1e-6 for q in old)]
+
+
+def _splitting(region: _Region, contour_beziers, target: float, cells: int, segments: int, randomness: float, smooth: bool,
+               fit: float, rng: random.Random, stop) -> list:
+    face = [(b[0], b[3]) if _is_straight(b) else tuple(b) for b in contour_beziers]
+    if _face_area(face) < 0:
+        face = _reversed(face)
+    size = math.sqrt(target)
+    faces = []
+    todo = [(face, cells)]
+    while todo:
+        if stop and stop():
+            raise PavingStopped()
+        face, count = todo.pop()
+        if count == 1:
+            faces.append(face)
+            continue
+        first = count // 2
+        share = first / count * (1 + UNEVEN * randomness / 100 * (rng.random() - 0.5))
+        cell = target / _face_area(face)                       # share of the face that is one average cell
+        (least, most), (least2, most2) = _bounds(first), _bounds(count - first)
+        low = max(least * first * cell, 1 - most2 * (count - first) * cell)
+        high = min(most * first * cell, 1 - least2 * (count - first) * cell)
+        share = min(high, max(low, share)) if low <= high else first / count
+        gap = min(fit * rng.random() + 2 * CHORD, size / 4) if fit >= 0 else 0.0
+        one, other = _cut(face, share, (first, count - first), size, segments, randomness, smooth, gap, rng)
+        todo += [(other, count - first), (one, first)]
+    middle = _centroid(region.outline)
+    return [_cell(face, middle, size) for face in faces]
+
+
+def _cell(pieces, middle, size: float) -> Cell:
+    """The cell of these pieces, all made curves when one is; its layer is its distance from the middle, in cell sizes."""
+    if any(len(p) == 4 for p in pieces):
+        pieces = [p if len(p) == 4 else _straight(*p) for p in pieces]
+    return Cell(tuple(pieces), _pieces_area(pieces), round(math.dist(middle, _centroid(flatten(pieces, 8))) / size))
+
+
+# ---- flowing bands ----
+
+class _Flow:
+    """The bending of the flat coordinates (u along the flow, v across) into those of the front view."""
+
+    def __init__(self, box, full: bool, wave: float, smooth: bool, rng: random.Random):
+        angle = rng.choice((0.0, math.pi / 2)) if full else rng.random() * math.pi
+        self.cos, self.sin, self.smooth = math.cos(angle), math.sin(angle), smooth
+        x0, y0, x1, y1 = box
+        us, vs = zip(*(self.flat(p) for p in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))))
+        self.u0, self.u1, self.v0, self.v1 = min(us), max(us), min(vs), max(vs)
+        self.full = full
+        self.length = (self.u1 - self.u0) * (0.6 + 0.6 * rng.random())
+        self.phases = rng.random(), rng.random()
+        self.height = wave / 100 * BEND * self.length
+        if full:
+            self.height = min(self.height, wave / 100 * FADE * (self.v1 - self.v0))
+        self.step = self.length / ALONG
+
+    def flat(self, p) -> tuple:
+        return p[0] * self.cos + p[1] * self.sin, p[1] * self.cos - p[0] * self.sin
+
+    def at(self, u: float, v: float) -> tuple:
+        return u * self.cos - v * self.sin, u * self.sin + v * self.cos
+
+    def _wave(self, u: float) -> tuple:
+        """Height and slope of the wave itself."""
+        value = slope = 0.0
+        for height, length, phase in ((self.height, self.length, self.phases[0]),
+                                      (RIPPLE * self.height, self.length / 2.3, self.phases[1])):
+            a = 2 * math.pi * (u / length + phase)
+            value += height * math.sin(a)
+            slope += height * 2 * math.pi / length * math.cos(a)
+        return value, slope
+
+    def _joint(self, i: int) -> tuple:
+        """The controls (in v) of the line of the flow from joint i to the next one."""
+        (a, m), (b, n) = self._wave(i * self.step), self._wave((i + 1) * self.step)
+        if not self.smooth:
+            return a, a + (b - a) / 3, b - (b - a) / 3, b
+        return a, a + m * self.step / 3, b - n * self.step / 3, b
+
+    def fade(self, v: float) -> float:
+        """The share of the wave that the line at v takes."""
+        if not self.full:
+            return 1.0
+        return max(0.0, math.sin(math.pi * (v - self.v0) / (self.v1 - self.v0)))
+
+    def shift(self, u: float) -> float:
+        """The height of the wave at u, as the band lines have it (they are curves, or lines, from joint to joint)."""
+        if not self.height:
+            return 0.0
+        i = math.floor(u / self.step)
+        t = u / self.step - i
+        a, b, c, d = self._joint(i)
+        s = 1 - t
+        return s * s * s * a + 3 * s * s * t * b + 3 * s * t * t * c + t * t * t * d
+
+    def bent(self, p) -> tuple:
+        u, v = p
+        return self.at(u, v + self.fade(v) * self.shift(u))
+
+    def line(self, v: float, ua: float, ub: float) -> list:
+        """The pieces of the band line at v from ua to ub (ua < ub)."""
+        share = self.fade(v) if self.height else 0.0
+        if share < 1e-9:
+            return [(self.at(ua, v), self.at(ub, v))]
+        out = []
+        for i in range(math.floor(ua / self.step), math.ceil(ub / self.step)):
+            g = i * self.step
+            t0, t1 = max(0.0, (ua - g) / self.step), min(1.0, (ub - g) / self.step)
+            if t1 - t0 < 1e-7:
+                continue
+            piece = tuple(self.at(g + k * self.step / 3, v + share * h) for k, h in enumerate(self._joint(i)))
+            if t1 < 1:
+                piece = _cut_piece(piece, t1)[0]
+            if t0 > 0:
+                piece = _cut_piece(piece, t0 / t1)[1]
+            out.append(piece if self.smooth else (piece[0], piece[3]))
+        return out
+
+
+def _band_heights(flow: _Flow, high: float, rng: random.Random) -> list:
+    """The v of the lines between the bands, `high` apart; with full coverage from side to side."""
+    if flow.full:
+        n = max(1, round((flow.v1 - flow.v0) / high))
+        return [flow.v0 + k * (flow.v1 - flow.v0) / n for k in range(n + 1)]
+    start = flow.v0 - flow.height * (1 + RIPPLE) - high * rng.random()
+    end = flow.v1 + flow.height * (1 + RIPPLE)
+    return [start + k * high for k in range(math.ceil((end - start) / high) + 1)]
+
+
+def _band_cuts(flow: _Flow, k: int, low: float, high: float, target: float, long: float, amount: float,
+               rng: random.Random) -> list:
+    """The cross edges of one band, from left to right: (u on its line at `low`, u on its line at `high`)."""
+    lean = lambda room: amount * SLANT * room * (2 * rng.random() - 1)
+    if flow.full:
+        width = flow.u1 - flow.u0
+        mean = sum(flow.shift(flow.u0 + (i + 0.5) * width / 200) for i in range(200)) / 200
+        area = width * (high - low + (flow.fade(high) - flow.fade(low)) * mean)
+        n = max(1, round(area / target))
+        step = width / n
+        out = [(flow.u0, flow.u0)]
+        for j in range(1, n):
+            u = flow.u0 + j * step + (0.2 if k % 2 else -0.2) * step + amount * 0.2 * step * (2 * rng.random() - 1)
+            d = lean(min(high - low, step / 2))
+            out.append((u - d, u + d))
+        return out + [(flow.u1, flow.u1)]
+    out, u = [], flow.u0 - long * (1 + rng.random())
+    while True:
+        d = lean(high - low)
+        out.append((u - d, u + d))
+        if u > flow.u1 + long:
+            return out
+        u += long * (1 + UNEQUAL * amount * (rng.random() - 0.5))
+
+
+def _flow_fitted(region: _Region, flow: _Flow, target: float, segments: int, randomness: float, smooth: bool, stretch: float,
+                 rng: random.Random, stop) -> list:
+    high = math.sqrt(target / stretch)
+    heights = _band_heights(flow, high, rng)
+    parts = max(2 if smooth else 1, round(segments / 6))
+    amount = randomness / 100
+    middle = _centroid(region.outline)
+    lines = {}
+    out = []
+    for k, (low, top) in enumerate(zip(heights, heights[1:])):
+        cuts = _band_cuts(flow, k, low, top, target, stretch * high, amount, rng)
+        edges = []
+        for j, (a, b) in enumerate(cuts):
+            side = flow.full and j in (0, len(cuts) - 1)
+            moves = [0.0 if side else (2 * rng.random() - 1) * SWAY * amount for _ in range(parts - 1)]
+            ends = flow.bent((a, low)), flow.bent((b, top))
+            edges.append(_edge_line(*ends, moves, 1.0, smooth) if any(moves) else [ends])
+        for (a0, b0), (a1, b1), left, right in zip(cuts, cuts[1:], edges, edges[1:]):
+            if stop and stop():
+                raise PavingStopped()
+            pieces = flow.line(low, a0, a1) + right + _reversed(flow.line(top, b0, b1)) + _reversed(left)
+            if not flow.full:
+                poly = flatten(pieces, 8)
+                if not region.keeps(poly):
+                    continue
+            if _crosses_itself(flatten(pieces, 8)):            # the sways of its cross edges: rare, then drawn straight
+                pieces = (flow.line(low, a0, a1) + [(right[0][0], right[-1][-1])] + _reversed(flow.line(top, b0, b1))
+                          + [(left[-1][-1], left[0][0])])
+            out.append(_cell(pieces, middle, math.sqrt(target)))
+    return out
+
+
+def _stretched(pieces, stretch: float) -> tuple:
+    """The shape made `stretch` times as long as high, its area unchanged."""
+    poly = flatten(pieces, 16)
+    xs, ys = zip(*poly)
+    sx = math.sqrt(stretch * (max(ys) - min(ys)) / (max(xs) - min(xs)))
+    return tuple(tuple((x * sx, y / sx) for x, y in piece) for piece in pieces)
+
+
+def _flow_loose(region: _Region, flow: _Flow, target: float, segments: int, randomness: float, smooth: bool, stretch: float,
+                fit: float, rng: random.Random, stop) -> list:
+    high = math.sqrt(target / stretch)
+    heights = _band_heights(flow, LOOSE_BAND * high, rng)
+    amount = randomness / 100
+    middle = _centroid(region.outline)
+    um, vm = flow.flat(middle)
+    places = []
+    for k, (low, top) in enumerate(zip(heights, heights[1:])):
+        cuts = _band_cuts(flow, k, low, top, target, stretch * high, amount, rng)
+        places += [((a0 + a1 + b0 + b1) / 4, (low + top) / 2) for (a0, b0), (a1, b1) in zip(cuts, cuts[1:])]
+    places.sort(key=lambda p: (abs(p[0] - um) + abs(p[1] - vm), p))
+    shapes = [_stretched(_shape(segments, randomness, smooth, target, rng), stretch) for _ in places]
+    gaps = [fit * rng.random() + BENT_GAP for _ in places]
+    box = (flow.u0, flow.v0, flow.u1, flow.v1) if flow.full else None
+    placed, out = [], []
+    for (u, v), shape, gap in zip(places, shapes, gaps):
+        if stop and stop():
+            raise PavingStopped()
+        home, way = (um, v), (1.0, 0.0) if um > u else (-1.0, 0.0)
+        for share in SHRINK if box else SHRINK[:1]:
+            scale = math.sqrt(share)
+            pieces = tuple(tuple((x * scale, y * scale) for x, y in piece) for piece in shape)
+            poly = _polyline(pieces)
+            if _signed_area(poly) < 0:
+                poly = poly[::-1]
+            at = _from_near(poly, max(math.hypot(*p) for p in poly), home, way, abs(um - u), placed, gap) if placed else home
+            if box:
+                at = _slid_in(poly, at, box, placed, gap)
+            if at:
+                break
+        if not at:
+            continue
+        whole = [tuple((x + at[0], y + at[1]) for x, y in piece) for piece in pieces]
+        if flow.height:                                        # bent: in thirds, so that the curves follow the waves
+            thirds = []
+            for piece in whole:
+                first, rest = _cut_piece(piece, 1 / 3)
+                thirds += [first, *_cut_piece(rest, 1 / 2)]
+            whole = thirds
+        cell = _cell([tuple(flow.bent(p) for p in piece) for piece in whole], middle, math.sqrt(target))
+        if not box and not region.keeps(flatten(cell.pieces, 8)):
+            continue
+        placed.append(_Placed([(x + at[0], y + at[1]) for x, y in poly]))
+        out.append(cell)
+    return out
+
+
 def plan_paving(*, contour_beziers, contour_area: float, opening: tuple, cells: int, segments: int, randomness: float,
                 outline: str, fit: float, rotation: float, seed: int, full: bool = False, stop=None, method: str = "rings",
-                spiral_growth: int = 0, seed_count: int = 3) -> Paving:
+                spiral_growth: int = 0, seed_count: int = 3, stretch: float = 2.0, wave: int = 50) -> Paving:
     """The paving of the contour for this seed. opening: (left, top, right, bottom) of the visible opening.
     full: the contour is the rectangle of full coverage; fitted cells tile it, loose ones stay inside, grouped towards the middle, shrunk where needed.
     Raises PavingError naming the parameter at fault. stop: asked all along the placing of loose cells (the slow ones); when
     it answers true, PavingStopped is raised."""
     for name, value, lo, hi in (("cells", cells, 4, 200), ("cell_segments", segments, 3, 16), ("cell_randomness", randomness, 0, 100),
                                 ("rotation", rotation, 0, 30), ("spiral_growth", spiral_growth, 0, 300),
-                                ("seed_count", seed_count, 2, 12)):
+                                ("seed_count", seed_count, 2, 12), ("band_stretch", stretch, 1.5, 3),
+                                ("band_wave", wave, 0, 100)):
         if not lo <= value <= hi:
             raise PavingError(name, "must be from %g to %g" % (lo, hi))
     if outline not in ("smooth", "geometric"):
@@ -883,9 +1452,20 @@ def plan_paving(*, contour_beziers, contour_area: float, opening: tuple, cells: 
     rng = random.Random(seed)
     region = _Region(contour_beziers, opening)
     target = contour_area / cells
+    smooth = outline == "smooth"
+    if method in ("splitting", "flowing bands"):              # no places: they make their cells themselves
+        if method == "splitting":
+            found = _splitting(region, contour_beziers, target, cells, segments, randomness, smooth, fit, rng, stop)
+        else:
+            flow = _Flow(region.box, full, wave, smooth, rng)
+            if fit < 0:
+                found = _flow_fitted(region, flow, target, segments, randomness, smooth, stretch, rng, stop)
+            else:
+                found = _flow_loose(region, flow, target, segments, randomness, smooth, stretch, fit, rng, stop)
+        found.sort(key=lambda c: c.layer)
+        return Paving(tuple(found), cells, target, sum(c.area for c in found) / len(found) if found else 0.0)
     places, spacing, sizes, homes = _layout(region, target, method, rotation, randomness, rng, spiral_growth / 100,
                                             min(seed_count, cells))
-    smooth = outline == "smooth"
     if fit < 0 and full:
         found = _full_fitted(places, sizes, spacing, region.box, target, segments, randomness, smooth, rng)
     elif fit < 0:

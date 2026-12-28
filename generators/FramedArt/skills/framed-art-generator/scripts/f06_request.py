@@ -52,6 +52,8 @@ def add_arguments(ap) -> None:
     ap.add_argument("--paving-method", default="rings", choices=METHODS, help="how the places of the cells are laid out")
     ap.add_argument("--seed-count", type=int, default=3, help="places the rings of several seeds grow from")
     ap.add_argument("--spiral-growth", type=int, default=0, help="percent the outer cells of a spiral are wider than the middle ones")
+    ap.add_argument("--band-stretch", type=float, default=2.0, help="how much longer than wide the cells of flowing bands are")
+    ap.add_argument("--band-wave", type=int, default=50, help="percent: how strongly the bands bend")
     ap.add_argument("--paint", default="", help="how the elements are colored, as JSON; not given: not colored")
     ap.add_argument("--frame-color", default=FRAME_DEFAULT, choices=tuple(FRAME_COLORS), help="the finish of the four sides")
     ap.add_argument("--out", required=True)
@@ -73,5 +75,5 @@ def plan(args) -> tuple:
                          cells=args.cells, segments=args.cell_segments, randomness=args.cell_randomness,
                          outline=args.cell_outline, fit=args.fit, rotation=args.rotation, seed=args.paving_seed,
                          full=args.full_coverage, method=args.paving_method, spiral_growth=args.spiral_growth,
-                         seed_count=args.seed_count)
+                         seed_count=args.seed_count, stretch=args.band_stretch, wave=args.band_wave)
     return frame, contour, paving, give_heights(number_elements(paving.cells), height_map), height_map

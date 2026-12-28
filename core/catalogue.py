@@ -101,7 +101,7 @@ def contour_of(p: Mapping) -> Contour:
 # the parameters of the paving cells; the same names on the command line (_ become -)
 PAVING = ("cells", "cell_segments", "cell_randomness", "cell_outline", "fit", "rotation", "paving_seed")
 # how the places of the cells are laid out; on the command line only what the chosen method takes (rings: nothing)
-METHOD_KEYS = ("paving_method", "seed_count", "spiral_growth")
+METHOD_KEYS = ("paving_method", "seed_count", "spiral_growth", "band_stretch", "band_wave")
 
 
 # the parameters that decide the cells: the opening and its place, the contour and the cells themselves
@@ -117,7 +117,7 @@ def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
             contour_beziers=c.beziers, contour_area=c.area, opening=(f.border, f.border, f.width - f.border, f.height - f.border),
             cells=p["cells"], segments=p["cell_segments"], randomness=p["cell_randomness"], outline=p["cell_outline"],
             fit=p["fit"], rotation=p["rotation"], seed=p["paving_seed"], full=p["full_coverage"] == "on", stop=stop, method=p["paving_method"],
-            spiral_growth=p["spiral_growth"], seed_count=p["seed_count"])
+            spiral_growth=p["spiral_growth"], seed_count=p["seed_count"], stretch=p["band_stretch"], wave=p["band_wave"])
     except PavingError as e:
         raise ParamError(e.param, e.message)
 
@@ -348,12 +348,17 @@ def _frame_params() -> tuple[Param, ...]:
                   help="the number of the random draw: type an old one to get its shape back", row="Shape", short="Seed",
                   when="full_coverage=off"),
             Param("paving_method", "Method", "choice", "rings", choices=frame_paving.METHODS,
-                  help="rings: layers round a cell near the middle; several seeds: rings growing from a few places; spiral: a sunflower head"),
+                  help="rings: layers round a cell near the middle; several seeds: rings growing from a few places; spiral: a sunflower head; "
+                  "splitting: the contour cut again and again; flowing bands: long cells along wavy lines"),
             Param("seed_count", "Seed count", "int", 3, min=2, max=12, help="places the rings grow from", row="Seeds",
                   short="Count", when="paving_method=several seeds"),
             Param("spiral_growth", "Spiral growth %", "int", 100, min=0, max=300,
                   help="how much wider the outer cells of the spiral are than the middle ones; 0: all the same size",
                   row="Growth", short="Percent", when="paving_method=spiral"),
+            Param("band_stretch", "Stretch", "float", 2.0, min=1.5, max=3, help="how much longer than wide a cell is",
+                  row="Stretch", short="Times", when="paving_method=flowing bands"),
+            Param("band_wave", "Wave", "int", 50, min=0, max=100, help="how strongly the bands bend; 0: straight",
+                  row="Waves", short="Percent", when="paving_method=flowing bands"),
             Param("cells", "Cells", "int", 25, min=4, max=200, help="approximate number of cells of the paving",
                   row="Cells", short="Count"),
             Param("cell_segments", "Cell segments", "int", 6, min=3, max=16, help="base number of segments of a cell",
@@ -417,6 +422,8 @@ def _options(p: Mapping, keys: tuple) -> tuple:
         opts += ["--seed-count", str(p["seed_count"])]
     if p["paving_method"] == "spiral":
         opts += ["--spiral-growth", str(p["spiral_growth"])]
+    if p["paving_method"] == "flowing bands":
+        opts += ["--band-stretch", "%g" % p["band_stretch"], "--band-wave", str(p["band_wave"])]
     for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys + (SHAPING_KEYS if shaped else ()):
         opts += ["--" + k.replace("_", "-"), "%g" % p[k] if isinstance(p[k], float) else str(p[k])]
     return tuple(opts)

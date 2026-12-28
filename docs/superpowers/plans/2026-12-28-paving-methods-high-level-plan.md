@@ -40,15 +40,15 @@ loose code makes their cells; splitting and flowing bands add their own cell mak
   cells slide towards their own seed (`_loose` gets a target per place; rings pass the middle for all).
   Tests: determinism; count within 25 % of the asked one for fitted cells; no overlap, fitted and loose; a cell at
   every seed; full coverage still tiles the opening.
-- [ ] **3. Splitting.** Same files: cuts of the contour polygon (or of the rectangle), shared wavy inner edges, gaps for fit >= 0,
+- [x] **3. Splitting.** (Its own tests passed; the wider run was stopped on the user's request.) Same files: cuts of the contour polygon (or of the rectangle), shared wavy inner edges, gaps for fit >= 0,
   thin and pointed pieces redrawn.
   Tests: exactly the asked count; the areas add up to the contour's (fit -1); no overlap; fit 3 leaves every two neighbours from
   0 to 3 mm apart; randomness 0 gives near equal areas; a concave contour.
-- [ ] **4. Flowing bands.** Same files and `band_stretch`, `band_wave`: places on a grid along the flow, area-keeping stretch and
+- [ ] **4. Flowing bands.** (Built, tests written but not run yet, on the user's request.) Same files and `band_stretch`, `band_wave`: places on a grid along the flow, area-keeping stretch and
   wave; loose cells aligned with the flow, sliding along their band.
   Tests: cells longer along the flow by about the stretch; average area near the target; no overlap, fitted, loose and full
   coverage; wave 0 gives straight bands; nothing outside the opening.
-- [ ] **5. Whole run and notes.** A front SVG, a STEP and a wiring diagram built for each method; `CLAUDE.md` gets the paragraph.
+- [ ] **5. Whole run and notes.** (Notes written; the runs and tests are left for later, on the user's request.) A front SVG, a STEP and a wiring diagram built for each method; `CLAUDE.md` gets the paragraph.
   Tests: real generator runs, one per method; `tests/test_frame_paving.py`, `test_full_coverage.py`, `test_framed_art_tab.py`,
   `test_framed_art_parts.py`.
 
@@ -87,3 +87,34 @@ Added for each task when it starts.
   and spiral arrive as before.
 - Seeds also stay 1.5 spacings inside the contour when they fit: near its edge a loose cluster sticks out and loses cells.
 - `f06_request.py`: `--paving-method`, default rings.
+
+**Task 3.**
+- `_splitting(region, contour_beziers, target, cells, segments, randomness, smooth, fit, rng, stop) -> [Cell]`, called by
+  `plan_paving` instead of `_layout`; nothing is dropped, so the count is exact, full coverage or not.
+- A face is a loop of pieces (lines or cubic Beziers, the contour's own to start with), of positive area. A piece that is to hold
+  n cells is cut into n // 2 and the rest, its area shared in that proportion (unevenness from the randomness). This replaces
+  "the largest piece again": it gives equal areas for any count.
+- A cut is the curve v = c + f(u), u along the cut (across the long axis of the piece, tilted up to 35 degrees by the
+  randomness), f a sine (smooth) or a zigzag (geometric) whose height follows the randomness and wavelength the segments.
+  c is found on the polygon of the piece sheared by -f (same areas, the cut a straight line). Only one stretch of the curve is
+  cut, so a concave piece gives two pieces; which stretch is chosen with c.
+- Gap: the piece is cut twice, along f + w / 2 and then f - w / 2, the strip between is dropped. w per cut, 0 to fit (plus
+  2 `CHORD`), at most a quarter of a cell size.
+- A cut is redrawn when a piece is too thin (4 pi area / perimeter2), a new corner too sharp or a new side too short; after
+  the redraws other directions are tried, and the best one found is taken.
+- A cell with a curved piece has all its pieces as Beziers (also in geometric style, where the contour is curved); else all are
+  lines.
+- Tests: exact count; areas; no overlap; fit 3 gaps; randomness 0 equal areas; concave contour; full coverage; not too thin,
+  numbers placed; narrow frame; stop; the setting, command line, names, screen and generator the same.
+
+**Task 4.**
+- Everything is laid out in flat coordinates (u along the flow, v across) and bent by v + wave(u), which keeps every area.
+  `_Flow` (direction, two sine waves, band lines as pieces from joint to joint), `_flow_fitted`, `_flow_loose`; `plan_paving`
+  gets `stretch` and `wave`; `--band-stretch`, `--band-wave`.
+- Fitted: bands `sqrt(target / stretch)` high, cross edges about `stretch` times that apart. Contour: cells never cut, kept as
+  with rings. Full coverage: the flow runs along a side (not any direction, a change from the spec) and the waves fade to
+  nothing at the two sides along it, so that the bands tile the rectangle without slivers.
+- Loose: shapes made exactly `stretch` times as long as high, slid along their band towards the middle (`_from_near`) in flat
+  coordinates, then bent; bands `LOOSE_BAND` higher; gaps at least `BENT_GAP`.
+- Tests: count and area; stretch measured; one direction for straight bands; seed changes direction; full coverage tiles;
+  loose no overlap; narrow frame; stop; settings, command line, names, screen and generator the same.
