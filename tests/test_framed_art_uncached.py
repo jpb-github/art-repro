@@ -47,6 +47,6 @@ def test_closing_the_window_removes_the_last_result(tmp_path, qapp):
     assert window.generate(FRONT.normalise({}))
     assert window.controller.wait(60)
     folder = window.last_batch.results[0].entry.outputs[0].parent
-    assert folder.is_dir() and list(tmp_path.glob("*.svg"))
+    assert folder.is_dir() and list(tmp_path.glob("*/2D map.svg"))
     window.close()
     assert not folder.exists()

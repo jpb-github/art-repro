@@ -5,7 +5,8 @@ tab emits generate_requested(params). Worker threads write to the log through th
 
 Generating: the dialog says what is wanted (app.generate_dialog), then the folder, once, and whether files there may be
 replaced. The color match file is written first, then the parts run one after the other (app.outputs); when all are done their
-files are saved together, so a failure or Cancel saves nothing. "Save again" saves that last set into a folder asked anew.
+files are saved together into one subfolder of that folder, so a failure or Cancel saves nothing. "Save again" saves that last
+set into the same subfolder of a folder asked anew.
 """
 import shutil
 import tempfile
@@ -22,7 +23,7 @@ from app.about import APP_NAME, show_about
 from app.job_controller import JobController
 from app.theme import STYLESHEET, app_icon
 from app.generate_dialog import ask_outputs
-from app.outputs import plan
+from app.outputs import folder_name, plan, saved_name
 from app.wait_cursor import WaitCursor
 from app.save_flow import choose_folder, confirm_overwrite, report_save_error
 from app.settings import data_dir, last_dir, remember_dir
@@ -30,7 +31,7 @@ from core.cache import CacheError
 from core.colors import decode_filaments
 from core.catalogue import Part
 from core.filament_match import DATABASE_NAME, DatabaseError, load_database, match, write_extract
-from core.jobs import JobResult, JobService, SaveError, save_files
+from core.jobs import JobResult, JobService, SaveConflict, SaveError, existing_targets, save_files
 from core.curves import note_of as curves_note
 from core.printers import note_of as print_note
 from core.shaping import note_of as shapes_note
@@ -72,9 +73,10 @@ class _Batch:
 
     def __init__(self, params, parts, keep, folder: Path, allowed):
         self.params, self.parts, self.keep, self.folder = params, list(parts), keep, folder
+        self.subfolder = folder_name(params)
         self.allowed = set(allowed)                      # the files the user agreed to replace
         self.staging = Path(tempfile.mkdtemp(prefix="artframe_"))
-        self.files: list[Path] = []                      # what will be saved
+        self.files: list[tuple[Path, str]] = []          # what will be saved: (source, name in the subfolder)
         self.results: list[JobResult] = []
         self.cancelled = False
 
@@ -221,7 +223,7 @@ class MainWindow(QMainWindow):
         if not chosen:
             return False
         parts, keep, match_name = plan(params, chosen)
-        names = [name for part in parts for name in keep[part.key]] + ([match_name] if match_name else [])
+        names = [saved_name(part.key, name) for part in parts for name in keep[part.key]] + ([match_name] if match_name else [])
         if not names:
             return False
         folder = self._choose_folder(self, self.last_save_dir)
@@ -229,7 +231,8 @@ class MainWindow(QMainWindow):
             self.show_status("Cancelled, nothing generated")
             return False
         folder = Path(folder)
-        existing = [folder / name for name in names if (folder / name).exists()]
+        prints = any(part.key == "framed_art_print" for part in parts)
+        existing = existing_targets(folder / folder_name(params), filter(None, names), prints)
         if existing and not self._confirm_overwrite(self, existing):
             self.show_status("Nothing generated: the existing files stay")
             return False
@@ -253,7 +256,7 @@ class MainWindow(QMainWindow):
             self.append_log("Filaments not matched: %s" % e)
             self._report_save_error(self, str(e))
             return False
-        batch.files.append(batch.staging / name)
+        batch.files.append((batch.staging / name, name))
         text = "Colors without a close filament anywhere: %d of %d" % (len(result.uncovered), len(result.wanted))
         if database.skipped:
             text += ". Rows of the workbook without a maker or a color: %d" % database.skipped
@@ -283,20 +286,24 @@ class MainWindow(QMainWindow):
         self.controller.cancel()
 
     def _save(self, batch: _Batch, folder: Path, allowed: set) -> list[Path] | None:
-        """Copy the files of the batch into folder; files not in `allowed` are replaced only after asking."""
+        """Copy the files of the batch into its subfolder of folder; files not in `allowed` are replaced only after asking."""
+        target = folder / batch.subfolder
         try:
-            appeared = [folder / f.name for f in batch.files if (folder / f.name).exists() and folder / f.name not in allowed]
-            if appeared and not self._confirm_overwrite(self, appeared):
-                self.show_status("Nothing saved: the existing files stay. Save again chooses another folder")
-                return None
-            written = save_files(batch.files, folder, overwrite=True)
+            try:
+                written = save_files(batch.files, target)
+            except SaveConflict as conflict:
+                appeared = [p for p in conflict.paths if p not in allowed]
+                if appeared and not self._confirm_overwrite(self, appeared):
+                    self.show_status("Nothing saved: the existing files stay. Save again chooses another folder")
+                    return None
+                written = save_files(batch.files, target, overwrite=True)
         except SaveError as e:
             self.show_status("Save failed: %s" % e)
             self.append_log("Save failed: %s" % e)
             self._report_save_error(self, str(e))
             return None
         self.last_save_dir = folder
-        self.show_status("Saved %s" % written[0] if len(written) == 1 else "Saved %d files in %s" % (len(written), folder))
+        self.show_status("Saved %s" % written[0] if len(written) == 1 else "Saved %d files in %s" % (len(written), target))
         for path in written:
             self.append_log("Saved %s" % path)
         logs = {r.entry.type: r.run.log for r in batch.results if r.run}
@@ -327,7 +334,7 @@ class MainWindow(QMainWindow):
     def _update_save_button(self) -> None:
         self.save_button.setEnabled(self.last_batch is not None and not self._busy)
         if self.last_batch is not None:
-            self.save_button.setToolTip("Save again: %s" % ", ".join(f.name for f in self.last_batch.files))
+            self.save_button.setToolTip("Save again: %s" % ", ".join(n or "print files" for _, n in self.last_batch.files))
 
     def save_last(self) -> list[Path] | None:
         if self.last_batch is None:
@@ -370,7 +377,7 @@ class MainWindow(QMainWindow):
             self.append_log(text)
             batch.results.append(result)
             made = {p.name: p for p in result.entry.outputs}
-            batch.files += [made[name] for name in batch.keep[part.key]]
+            batch.files += [(made[name], saved_name(part.key, name)) for name in batch.keep[part.key]]
             if not batch.cancelled:
                 self._next_job()
                 return

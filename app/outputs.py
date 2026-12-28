@@ -2,9 +2,9 @@
 
 The 2D map, the 3D model, the print files (a folder) and the wiring diagram (an SVG and the WLED map) are parts of the catalogue; the element list is a side file of the first
 two, taken from the 2D map's run unless only the 3D model runs; the color match file is written by the app itself
-(core.filament_match).
+(core.filament_match). All of it is saved into one subfolder, under short names (folder_name, saved_name).
 """
-import re
+from pathlib import Path
 from typing import Mapping
 
 from core.catalogue import get_part, paint_of
@@ -18,6 +18,11 @@ CHOICES = ((SVG, "2D map (SVG)"), (LIST, "Element list with colors (CSV)"), (MAT
 LATER = ("Embedded code",)                                   # shown, to be designed
 NEED_COLORS = (LIST, MATCH)
 FIRST = (SVG, MODEL)                                                          # checked when nothing is remembered
+MATCH_NAME = "Color match.xlsx"
+# (part, suffix of the generator's file) -> the name it is saved under
+SAVED_NAMES = {("framed_art_front", ".svg"): "2D map.svg", ("framed_art_front", ".csv"): "Element list.csv",
+               ("framed_art_model", ".step"): "Full 3D model.step", ("framed_art_model", ".csv"): "Element list.csv",
+               ("framed_art_wiring", ".svg"): "Wiring diagram.svg", ("framed_art_wiring", ".json"): "ledmap.json"}
 
 
 def colors_missing(params: Mapping) -> str:
@@ -38,13 +43,19 @@ def print_missing(params: Mapping) -> str:
     return ""
 
 
-def match_file_name(swatch: str, finish: str) -> str:
-    """The suggested name; what a file name cannot hold becomes a space."""
-    return " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", "Match %s %s" % (swatch, finish)).split()) + ".xlsx"
+def folder_name(params: Mapping) -> str:
+    """The subfolder that gets every file of one "Generate": the name of the print files' folder, chosen or not."""
+    return get_part("framed_art_print").output_names(params)[0]
+
+
+def saved_name(part_key: str, name: str) -> str:
+    """The name in the subfolder of the part's file `name`; "" for the folder of the print files, whose files go straight in."""
+    return SAVED_NAMES.get((part_key, Path(name).suffix), "")
 
 
 def plan(params: Mapping, chosen) -> tuple:
-    """(the parts to run, the quick one first; {part key: the names to keep of its files}; the name of the match file or "")."""
+    """(the parts to run, the quick one first; {part key: the generator's names of the files to keep}; the name of the match file
+    or "")."""
     chosen = set(chosen) - (set(NEED_COLORS) if colors_missing(params) else set()) - ({PRINT} if print_missing(params) else set())
     front, model = get_part("framed_art_front"), get_part("framed_art_model")
     list_of_front = LIST in chosen and (SVG in chosen or MODEL not in chosen)
@@ -59,5 +70,5 @@ def plan(params: Mapping, chosen) -> tuple:
     wiring = get_part("framed_art_wiring")
     if WIRING in chosen:
         keep[wiring.key] = wiring.output_names(params)
-    match = match_file_name(str(params["swatch"]), str(params["color_finish"])) if MATCH in chosen else ""
+    match = MATCH_NAME if MATCH in chosen else ""
     return tuple(p for p in (front, wiring, model, prints) if p.key in keep), keep, match

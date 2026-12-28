@@ -695,7 +695,7 @@ def test_after_saving_a_curved_model_the_window_says_how_many_curved_less(tmp_pa
     window = saved_model(tmp_path, qapp, (("curving", "On"), ("curve_amount", "60"), ("cells", "6"), ("height_min", "4"),
                                           ("height_max", "6")))
     try:
-        assert list(tmp_path.glob("*.step"))
+        assert list(tmp_path.glob("*/Full 3D model.step"))
         said = window.statusBar().currentMessage()
         assert said.startswith("Saved ") and "Curves: " in said and "curved less" in said, said
     finally:
@@ -715,7 +715,7 @@ def test_after_saving_the_window_says_how_many_elements_were_reduced(tmp_path, q
     window = saved_model(tmp_path, qapp, (("top_shape", "Beveled"), ("top_bevel", "5"), ("cells", "8"), ("height_min", "2"),
                                           ("height_max", "6")))
     try:
-        assert list(tmp_path.glob("*.step"))
+        assert list(tmp_path.glob("*/Full 3D model.step"))
         said = window.statusBar().currentMessage()
         assert said.startswith("Saved ") and "Tops: " in said and "reduced" in said, said
     finally:

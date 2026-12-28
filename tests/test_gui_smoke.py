@@ -41,11 +41,11 @@ def test_framed_art_saves_the_svg_and_the_step_and_generates_every_time(tmp_path
             assert all(r.ok and not r.from_cache for r in w.last_batch.results)
 
         run()
-        assert next((tmp_path / "front").glob("*.svg")).read_text(encoding="utf-8").startswith("<?xml")
+        assert next((tmp_path / "front").glob("*/2D map.svg")).read_text(encoding="utf-8").startswith("<?xml")
         run()
-        assert next((tmp_path / "frame").glob("*.step")).read_text(errors="replace").startswith("ISO-10303-21")
+        assert next((tmp_path / "frame").glob("*/Full 3D model.step")).read_text(errors="replace").startswith("ISO-10303-21")
         run()
-        assert next((tmp_path / "again").glob("*.step")).stat().st_size > 0
+        assert next((tmp_path / "again").glob("*/Full 3D model.step")).stat().st_size > 0
         assert w.service.cache.entries() == []
     finally:
         w.controller.cancel()

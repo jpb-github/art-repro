@@ -14,7 +14,7 @@ from app import settings  # noqa: E402
 from app.framed_art_tab import FramedArtTab  # noqa: E402
 from app.generate_dialog import GenerateDialog  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
-from app.outputs import LIST, MATCH, MODEL, PRINT, SVG, WIRING, match_file_name, plan  # noqa: E402
+from app.outputs import LIST, MATCH, MATCH_NAME, MODEL, PRINT, SVG, WIRING, folder_name, plan, saved_name  # noqa: E402
 from core import filament_match as fm  # noqa: E402
 from core.cache import Cache  # noqa: E402
 from core.jobs import JobService, SaveConflict, SaveError, save_files  # noqa: E402
@@ -89,7 +89,7 @@ def test_a_choice_runs_the_parts_it_needs_and_keeps_one_list(qapp, chosen, parts
     names = [n for r in run for n in keep[r.key]]
     kinds = [("front " if " front " in n else "model ") + "csv" if n.endswith(".csv") else n.rsplit(".", 1)[1] for n in names]
     assert kinds == files
-    assert match == (match_file_name(p["swatch"], "matte") if MATCH in chosen else "")
+    assert match == (MATCH_NAME if MATCH in chosen else "")
 
 
 def test_without_colors_nothing_that_needs_them_is_planned(qapp):
@@ -97,8 +97,14 @@ def test_without_colors_nothing_that_needs_them_is_planned(qapp):
     assert run == () and keep == {} and match == ""
 
 
-def test_file_names_hold_no_forbidden_characters():
-    assert match_file_name('Blue / "teal": 2?', "normal") == "Match Blue teal 2 normal.xlsx"
+def test_the_folder_is_named_as_the_print_folder_and_the_files_in_it_are_short(qapp):
+    p = params(colors="On")
+    run, keep, _ = plan(p, (SVG, LIST, MODEL, WIRING))
+    assert folder_name(p) == plan(p, (PRINT,))[1]["framed_art_print"][0]
+    assert folder_name(p).startswith("Framed Art print ")
+    assert [saved_name(r.key, n) for r in run for n in keep[r.key]] == [
+        "2D map.svg", "Element list.csv", "Wiring diagram.svg", "ledmap.json", "Full 3D model.step"]
+    assert saved_name("framed_art_model", "any colors.csv") == "Element list.csv"
 
 
 def test_print_files_follow_the_method_of_the_fabrication_group(qapp):
@@ -131,25 +137,26 @@ def test_a_folder_of_plates_replaces_the_old_plates_and_leaves_other_files(tmp_p
     source.mkdir(parents=True)
     (source / "plate 1 of 1.step").write_text("new")
     (source / "plates.csv").write_text("list")
+    files = ((source, None),)
     out = tmp_path / "out"
-    assert save_files((source,), out) == [out / "Print"]
-    (out / "Print" / "A teal plate 2 of 2.step").write_text("old")
-    (out / "Print" / "mine.step").write_text("mine")
-    (out / "Print" / "notes.txt").write_text("mine")
-    (out / "Print" / "plates.csv").write_text("old")
+    assert save_files(files, out) == [out / "plate 1 of 1.step", out / "plates.csv"]
+    (out / "plate 1 of 1.step").unlink()
+    (out / "plates.csv").unlink()
+    (out / "A teal plate 2 of 2.step").write_text("old")                     # an old plate alone is asked about too
+    (out / "mine.step").write_text("mine")
+    (out / "notes.txt").write_text("mine")
     with pytest.raises(SaveConflict):
-        save_files((source,), out)
-    assert (out / "Print" / "A teal plate 2 of 2.step").exists()
-    save_files((source,), out, overwrite=True)
-    assert sorted(p.name for p in (out / "Print").iterdir()) == ["mine.step", "notes.txt", "plate 1 of 1.step", "plates.csv"]
-    assert (out / "Print" / "plates.csv").read_text() == "list"
+        save_files(files, out)
+    assert (out / "A teal plate 2 of 2.step").exists()
+    save_files(files, out, overwrite=True)
+    assert sorted(p.name for p in out.iterdir()) == ["mine.step", "notes.txt", "plate 1 of 1.step", "plates.csv"]
+    assert (out / "plates.csv").read_text() == "list"
     with pytest.raises(SaveError):
-        save_files((source, source.parent / "gone.txt"), tmp_path / "new")
+        save_files(files + ((source.parent / "gone.txt", "gone.txt"),), tmp_path / "new")
     assert not (tmp_path / "new").exists()
-    (tmp_path / "taken").mkdir()
-    (tmp_path / "taken" / "Print").write_text("a file")
+    (tmp_path / "taken").write_text("a file")
     with pytest.raises(SaveError):
-        save_files((source,), tmp_path / "taken", overwrite=True)
+        save_files(files, tmp_path / "taken", overwrite=True)
 
 
 def test_the_window_makes_the_folder_of_plates_and_says_how_many(qapp, tmp_path):
@@ -164,10 +171,11 @@ def test_the_window_makes_the_folder_of_plates_and_says_how_many(qapp, tmp_path)
         assert not asked.errors and not asked.failures
         folder = next(out.iterdir())
         assert folder.is_dir() and folder.name.startswith("Framed Art print ") and list(folder.glob("*.step"))
+        assert (folder / "plates.csv").is_file()
         assert "Print files: " in w.statusBar().currentMessage()
         w.framed_art_tab.generate_button.click()
         finish(qapp, w)
-        assert asked.replaced == [[folder.name]]
+        assert asked.replaced == [sorted(p.name for p in folder.iterdir())]
     finally:
         w.close()
 
@@ -179,15 +187,16 @@ def test_a_set_of_files_is_saved_whole_or_not_at_all(tmp_path):
     a, b = source / "a.txt", source / "b.txt"
     a.write_text("A")
     b.write_text("B")
-    assert [p.read_text() for p in save_files((a, b), tmp_path / "out")] == ["A", "B"]
+    files = ((a, "a.txt"), (b, "b.txt"))
+    assert [p.read_text() for p in save_files(files, tmp_path / "out")] == ["A", "B"]
     (tmp_path / "out" / "b.txt").write_text("old")
     with pytest.raises(SaveConflict):
-        save_files((a, b), tmp_path / "out")
+        save_files(files, tmp_path / "out")
     assert (tmp_path / "out" / "b.txt").read_text() == "old"
-    save_files((a, b), tmp_path / "out", overwrite=True)
+    save_files(files, tmp_path / "out", overwrite=True)
     assert (tmp_path / "out" / "b.txt").read_text() == "B"
     with pytest.raises(SaveError):
-        save_files((a, source / "gone.txt"), tmp_path / "new")
+        save_files(((a, "a.txt"), (source / "gone.txt", "gone.txt")), tmp_path / "new")
     assert not (tmp_path / "new").exists()
 
 
@@ -224,7 +233,10 @@ def finish(qapp, window):
 
 
 def names(folder):
-    return sorted(p.name.rsplit(" ", 1)[-1] if p.suffix == ".csv" else p.suffix for p in folder.iterdir())
+    """The files of the one subfolder that "Generate" made in folder."""
+    (made,) = folder.iterdir()
+    assert made.is_dir() and made.name.startswith("Framed Art print ")
+    return sorted(p.name for p in made.iterdir())
 
 
 def test_one_folder_gets_every_chosen_file_and_save_again_repeats_them(qapp, tmp_path):
@@ -240,9 +252,9 @@ def test_one_folder_gets_every_chosen_file_and_save_again_repeats_them(qapp, tmp
         assert w._busy and not tab.generate_button.isEnabled()
         finish(qapp, w)
         assert not asked.errors and not asked.failures and asked.folders == 1 and asked.replaced == []
-        assert names(out) == [".step", ".svg", ".xlsx", "colors.csv"]
+        assert names(out) == ["2D map.svg", "Color match.xlsx", "Element list.csv", "Full 3D model.step"]
         assert w.statusBar().currentMessage().startswith("Saved 4 files in ") and w.save_button.isEnabled()
-        with zipfile.ZipFile(next(out.glob("*.xlsx"))) as z:
+        with zipfile.ZipFile(next(out.glob("*/Color match.xlsx"))) as z:
             assert "Polymaker" in z.read("xl/worksheets/sheet1.xml").decode("utf-8")
         again = tmp_path / "again"
         asked.folder = again
@@ -261,7 +273,7 @@ def test_cancelling_the_dialog_or_the_folder_generates_nothing(qapp, tmp_path):
             assert w._batch is None and not w.controller.is_running() and not w.save_button.isEnabled()
         finally:
             w.close()
-    assert not list(tmp_path.glob("*.svg"))
+    assert not list(tmp_path.glob("Framed Art*"))
 
 
 @pytest.mark.parametrize("replace", [False, True])
@@ -271,12 +283,13 @@ def test_replacing_files_is_asked_once_before_generating(qapp, tmp_path, replace
     asked = Asked(out, SVG, replace=replace)
     w = asked.window(tmp_path)
     try:
-        name = plan(w.framed_art_tab.form.params(), (SVG,))[1]["framed_art_front"][0]
-        (out / name).write_text("old")
+        folder = out / folder_name(w.framed_art_tab.form.params())
+        folder.mkdir()
+        (folder / "2D map.svg").write_text("old")
         w.framed_art_tab.generate_button.click()
         finish(qapp, w)
-        assert asked.replaced == [[name]]
-        assert (out / name).read_text(encoding="utf-8").startswith("<?xml" if replace else "old")
+        assert asked.replaced == [["2D map.svg"]]
+        assert (folder / "2D map.svg").read_text(encoding="utf-8").startswith("<?xml" if replace else "old")
     finally:
         w.close()
 
@@ -309,7 +322,7 @@ def test_a_broken_workbook_of_the_settings_folder_is_reported_before_anything_ru
     try:
         w.framed_art_tab.form.set_value("colors", "On")
         w.framed_art_tab.generate_button.click()
-        assert w._batch is None and len(asked.errors) == 1 and str(own) in asked.errors[0] and not list(tmp_path.glob("*.svg"))
+        assert w._batch is None and len(asked.errors) == 1 and str(own) in asked.errors[0] and not list(tmp_path.glob("Framed Art*"))
     finally:
         w.close()
         own.unlink()
@@ -334,12 +347,12 @@ def test_the_wiring_files_are_saved_in_the_folder_from_the_window(qapp, tmp_path
     asked = Asked(out, WIRING)
     w = asked.window(tmp_path)
     try:
-        names = plan(w.framed_art_tab.form.params(), (WIRING,))[1]["framed_art_wiring"]
+        folder = out / folder_name(w.framed_art_tab.form.params())
         w.framed_art_tab.generate_button.click()
         finish(qapp, w)
-        assert sorted(f.name for f in out.iterdir()) == sorted(names)
-        data = json.loads((out / names[1]).read_text(encoding="utf-8"))
-        svg = (out / names[0]).read_text(encoding="utf-8")
+        assert names(out) == ["Wiring diagram.svg", "ledmap.json"]
+        data = json.loads((folder / "ledmap.json").read_text(encoding="utf-8"))
+        svg = (folder / "Wiring diagram.svg").read_text(encoding="utf-8")
         assert svg.startswith("<?xml")
         assert sorted(i for i in data["map"] if i >= 0) == list(range(svg.count("<polygon")))
     finally:

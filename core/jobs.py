@@ -81,46 +81,53 @@ def save(entry: Entry, dest: Path, *, overwrite: bool = False) -> list[Path]:
     return _copy_all(pairs, overwrite, (dest,) if is_folder and not dest.exists() else ())
 
 
+def old_plates(folder: Path) -> list[Path]:
+    """The plates and their list that print files saved into folder earlier."""
+    plates = (p for kind in ("step", "3mf") for p in Path(folder).glob("*plate * of *." + kind))
+    return [p for p in (*plates, Path(folder) / "plates.csv") if p.is_file()]
+
+
+def existing_targets(folder: Path, names, plates: bool = False) -> list[Path]:
+    """What saving files of these names into folder would replace; with plates, the old plates too."""
+    found = [Path(folder) / name for name in names if (Path(folder) / name).exists()]
+    return list(dict.fromkeys(found + (old_plates(folder) if plates else [])))
+
+
 def save_files(files, folder: Path, *, overwrite: bool = False) -> list[Path]:
-    """Copy the files and folders of print files into folder under their own names, all of them or none; returns where they are.
-    Raises SaveConflict (nothing written) when files or such a folder would be replaced and overwrite is False. In a folder that
-    is replaced the old plates and their list go; other files in it stay."""
+    """Copy (source, name) pairs into folder, all of them or none; returns the files written. A source folder (the print files)
+    has no name: its files go straight into folder, and the old plates there go. Other files stay. Raises SaveConflict (nothing
+    written) when files would be replaced or removed and overwrite is False."""
     folder = Path(folder)
     if folder.is_file():
         raise SaveError("the destination is a file, not a folder: %s" % folder)
-    saved, pairs, folders, new = [], [], [], [] if folder.exists() else [folder]
-    for src in map(Path, files):
-        tgt = folder / src.name
+    pairs, plates = [], False
+    new = [f for f in (folder.parent, folder) if not f.exists()]
+    for src, name in files:
+        src = Path(src)
         if not src.exists():
             raise SaveError("the generated file is no longer available, generate it again: %s" % src.name)
+        if src.is_dir():
+            plates = True
+            pairs += [(p, folder / p.relative_to(src)) for p in sorted(src.rglob("*")) if p.is_file()]
+        else:
+            pairs.append((src, folder / name))
+    for src, tgt in pairs:
         if os.path.abspath(src) == os.path.abspath(tgt):
             raise SaveError("cannot save onto the source itself: %s" % tgt)
-        if src.is_dir():
-            if tgt.is_file():
-                raise SaveError("there is a file where a folder should go: %s" % tgt)
-            inside = [(p, tgt / p.relative_to(src)) for p in sorted(src.rglob("*")) if p.is_file()]
-            pairs += inside
-            folders.append((tgt, {t for _, t in inside}))
-            if not tgt.exists():
-                new.append(tgt)
-        elif tgt.is_dir():
+        if tgt.is_dir():
             raise SaveError("there is a folder where a file should go: %s" % tgt)
-        else:
-            pairs.append((src, tgt))
-        saved.append(tgt)
-    existing = [t for t in saved if t.exists()]
+    written = [t for _, t in pairs]
+    existing = existing_targets(folder, [t.relative_to(folder) for t in written], plates)
     if existing and not overwrite:
         raise SaveConflict(existing)
     _copy_all(pairs, overwrite, new)
-    for target, written in folders:
-        plates = (p for kind in ("step", "3mf") for p in target.glob("*plate * of *." + kind))
-        for old in (*plates, target / "plates.csv"):
-            if old not in written and old.is_file():
-                try:
-                    old.unlink()
-                except OSError as e:
-                    raise SaveError("saved, but an old plate cannot be removed: %s" % e)
-    return saved
+    for old in old_plates(folder) if plates else []:
+        if old not in written:
+            try:
+                old.unlink()
+            except OSError as e:
+                raise SaveError("saved, but an old plate cannot be removed: %s" % e)
+    return written
 
 
 def _copy_all(pairs, overwrite: bool, new_folders=()) -> list[Path]:
