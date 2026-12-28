@@ -100,10 +100,12 @@ def contour_of(p: Mapping) -> Contour:
 
 # the parameters of the paving cells; the same names on the command line (_ become -)
 PAVING = ("cells", "cell_segments", "cell_randomness", "cell_outline", "fit", "rotation", "paving_seed")
+# how the places of the cells are laid out; on the command line only what the chosen method takes (rings: nothing)
+METHOD_KEYS = ("paving_method", "seed_count", "spiral_growth")
 
 
 # the parameters that decide the cells: the opening and its place, the contour and the cells themselves
-CELL_KEYS = ("width", "height", "border", "full_coverage") + CONTOUR_INTS + PAVING
+CELL_KEYS = ("width", "height", "border", "full_coverage") + CONTOUR_INTS + METHOD_KEYS + PAVING
 
 
 def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
@@ -114,7 +116,8 @@ def paving_of(p: Mapping, stop: Callable[[], bool] | None = None) -> Paving:
         return frame_paving.plan_paving(
             contour_beziers=c.beziers, contour_area=c.area, opening=(f.border, f.border, f.width - f.border, f.height - f.border),
             cells=p["cells"], segments=p["cell_segments"], randomness=p["cell_randomness"], outline=p["cell_outline"],
-            fit=p["fit"], rotation=p["rotation"], seed=p["paving_seed"], full=p["full_coverage"] == "on", stop=stop)
+            fit=p["fit"], rotation=p["rotation"], seed=p["paving_seed"], full=p["full_coverage"] == "on", stop=stop, method=p["paving_method"],
+            spiral_growth=p["spiral_growth"], seed_count=p["seed_count"])
     except PavingError as e:
         raise ParamError(e.param, e.message)
 
@@ -344,6 +347,13 @@ def _frame_params() -> tuple[Param, ...]:
             Param("seed", "Seed", "int", 0, min=0, max=SEEDS - 1,
                   help="the number of the random draw: type an old one to get its shape back", row="Shape", short="Seed",
                   when="full_coverage=off"),
+            Param("paving_method", "Method", "choice", "rings", choices=frame_paving.METHODS,
+                  help="rings: layers round a cell near the middle; several seeds: rings growing from a few places; spiral: a sunflower head"),
+            Param("seed_count", "Seed count", "int", 3, min=2, max=12, help="places the rings grow from", row="Seeds",
+                  short="Count", when="paving_method=several seeds"),
+            Param("spiral_growth", "Spiral growth %", "int", 100, min=0, max=300,
+                  help="how much wider the outer cells of the spiral are than the middle ones; 0: all the same size",
+                  row="Growth", short="Percent", when="paving_method=spiral"),
             Param("cells", "Cells", "int", 25, min=4, max=200, help="approximate number of cells of the paving",
                   row="Cells", short="Count"),
             Param("cell_segments", "Cell segments", "int", 6, min=3, max=16, help="base number of segments of a cell",
@@ -356,9 +366,10 @@ def _frame_params() -> tuple[Param, ...]:
                   help="-1: fitted cells; 0: loose cells that touch; more: loose cells, each at its own random distance up to this, in mm",
                   row="Spacing", short="Max fit mm"),
             Param("rotation", "Rotation", "int", 15, min=0, max=30,
-                  help="degrees each layer of cells is turned from the one inside it", row="Layers", short="Rotation"),
+                  help="degrees each layer of cells is turned from the one inside it", row="Layers", short="Rotation",
+                  when="paving_method=rings|several seeds"),
             Param("paving_seed", "Paving seed", "int", 0, min=0, max=SEEDS - 1,
-                  help="the number of the random draw of the cells: type an old one to get them back", row="Layers", short="Seed"),
+                  help="the number of the random draw of the cells: type an old one to get them back", row="Variation", short="Seed"),
             Param("map_style", "Region style", "choice", "curved cuts", choices=height_map.STYLES,
                   help="how the inside of the contour is divided in regions of the height map"),
             Param("map_order", "Level order", "choice", "neighbours close", choices=height_map.ORDERS,
@@ -379,7 +390,7 @@ def _frame_params() -> tuple[Param, ...]:
 
 
 # the groups of the form of the framed art
-FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", ("full_coverage",) + CONTOUR_INTS), ("Shapes", PAVING), ("Height map", MAP_KEYS),
+FRAME_SECTIONS = (("Frame", FRAME_LENGTHS), ("Contour", ("full_coverage",) + CONTOUR_INTS), ("Shapes", METHOD_KEYS + PAVING), ("Height map", MAP_KEYS),
                   ("Element top shapes", TOP_KEYS), ("Transformation", CURVE_KEYS + SHAPING_KEYS), ("Colors", COLOR_KEYS),
                   ("Fabrication", PRINT_KEYS), ("Wiring", WIRING_KEYS))
 
@@ -400,6 +411,12 @@ def _options(p: Mapping, keys: tuple) -> tuple:
     shaped = keys and p["shaping"] == "on"
     if p["full_coverage"] == "on":
         opts.append("--full-coverage")
+    if p["paving_method"] != "rings":
+        opts += ["--paving-method", p["paving_method"]]
+    if p["paving_method"] == "several seeds":
+        opts += ["--seed-count", str(p["seed_count"])]
+    if p["paving_method"] == "spiral":
+        opts += ["--spiral-growth", str(p["spiral_growth"])]
     for k in CONTOUR_INTS + PAVING + MAP_KEYS + keys + (SHAPING_KEYS if shaped else ()):
         opts += ["--" + k.replace("_", "-"), "%g" % p[k] if isinstance(p[k], float) else str(p[k])]
     return tuple(opts)
@@ -431,8 +448,8 @@ def _print_part() -> Part:
     def names(p):
         curved = "-%d" % p["curve_seed"] if p["curving"] == "on" else ""
         shaped = "-%d" % p["shape_seed"] if p["shaping"] == "on" else ""
-        stem = "Framed Art print %s seed %s-%d%s%s %s" % (_size(p, "width", "height"), _draws(p), p["top_seed"], curved, shaped,
-                                                          printers.bed_of(p).short)
+        stem = "Framed Art print %s seed %s-%d%s%s%s %s" % (_size(p, "width", "height"), _draws(p), p["top_seed"], curved, shaped,
+                                                          _method(p), printers.bed_of(p).short)
         if p["print_method"] == printers.LIGHTING:
             stem += " inside lighting"
         return (stem + (_color_suffix(p) if paint_of(p) is not None else ""),)
@@ -462,10 +479,15 @@ def _draws(p: Mapping) -> str:
     return "%s-%d-%d" % (contour, p["paving_seed"], p["map_seed"])
 
 
+def _method(p: Mapping) -> str:
+    """What the file names end their seeds with when the paving is not made of rings."""
+    return "" if p["paving_method"] == "rings" else " " + p["paving_method"]
+
+
 def _wiring_part() -> Part:
     """The wiring diagram (SVG) and the WLED map (JSON) of the LEDs, one at the middle of each element."""
     def names(p):
-        stem = "Framed Art %s seed %s" % (_size(p, "width", "height"), _draws(p))
+        stem = "Framed Art %s seed %s%s" % (_size(p, "width", "height"), _draws(p), _method(p))
         if p["wire_inject"] != wiring.INJECT_DEFAULT:
             stem += " inject %d" % p["wire_inject"]
         if p["wire_cell"]:
@@ -483,11 +505,12 @@ def _wiring_part() -> Part:
 
 PARTS: dict[str, Part] = {p.key: p for p in (
     _framed_art("framed_art_front", "Framed Art front view", "build_front_view.py",
-                lambda p: "Framed Art front %s seed %s.svg" % (_size(p, "width", "height"), _draws(p))),
+                lambda p: "Framed Art front %s seed %s%s.svg" % (_size(p, "width", "height"), _draws(p), _method(p))),
     _framed_art("framed_art_model", "Framed Art 3D model", "build_model.py",
-                lambda p: "Framed Art %s seed %s-%d%s%s.step" % (_size(p, "width", "height", "depth"), _draws(p), p["top_seed"],
+                lambda p: "Framed Art %s seed %s-%d%s%s%s.step" % (_size(p, "width", "height", "depth"), _draws(p), p["top_seed"],
                                                                  "-%d" % p["curve_seed"] if p["curving"] == "on" else "",
-                                                                 "-%d" % p["shape_seed"] if p["shaping"] == "on" else ""),
+                                                                 "-%d" % p["shape_seed"] if p["shaping"] == "on" else "",
+                                                                 _method(p)),
                 keys=TOP_KEYS + CURVE_KEYS),
     _print_part(), _wiring_part())}
 

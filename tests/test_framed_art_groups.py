@@ -9,7 +9,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app.framed_art_tab import FramedArtTab  # noqa: E402
-from core.catalogue import COLOR_KEYS, CONTOUR_INTS, CURVE_KEYS, FRAME_LENGTHS, MAP_KEYS, PAVING, PRINT_KEYS, SHAPING_KEYS, TOP_KEYS, WIRING_KEYS, get_part  # noqa: E402
+from core.catalogue import COLOR_KEYS, CONTOUR_INTS, CURVE_KEYS, FRAME_LENGTHS, MAP_KEYS, METHOD_KEYS, PAVING, PRINT_KEYS, SHAPING_KEYS, TOP_KEYS, WIRING_KEYS, get_part  # noqa: E402
 
 TITLES = ["Frame", "Contour", "Shapes", "Height map", "Element top shapes", "Transformation", "Colors", "Fabrication", "Wiring"]
 
@@ -25,7 +25,7 @@ def test_the_groups_hold_every_setting_once_and_in_order():
         assert [title for title, _ in part.sections] == TITLES
         assert [name for _, names in part.sections for name in names] == [p.name for p in part.params]
         names = dict(part.sections)
-        assert (names["Frame"], names["Contour"], names["Shapes"], names["Height map"]) == (FRAME_LENGTHS, ("full_coverage",) + CONTOUR_INTS, PAVING, MAP_KEYS)
+        assert (names["Frame"], names["Contour"], names["Shapes"], names["Height map"]) == (FRAME_LENGTHS, ("full_coverage",) + CONTOUR_INTS, METHOD_KEYS + PAVING, MAP_KEYS)
         assert names["Element top shapes"] == TOP_KEYS and names["Transformation"] == CURVE_KEYS + SHAPING_KEYS and names["Colors"] == COLOR_KEYS
         assert names["Fabrication"] == PRINT_KEYS
         assert names["Wiring"] == WIRING_KEYS

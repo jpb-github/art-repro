@@ -4,7 +4,7 @@ import json
 
 from f01_rules import FRAME_COLORS, FRAME_DEFAULT, FrameError, plan_frame
 from f02_contour import FULL_CLEARANCE, ContourError, full_contour, plan_contour
-from f03_paving import PavingError, plan_paving
+from f03_paving import METHODS, PavingError, plan_paving
 from f04_heights import HeightError, plan_height_map
 from f05_elements import give_heights, number_elements
 from f12_colors import decode_filaments, letters_of, list_text, painted
@@ -49,6 +49,9 @@ def add_arguments(ap) -> None:
         for name in names:
             ap.add_argument("--" + name.replace("_", "-"), type=kind, required=True, dest=name)
     ap.add_argument("--full-coverage", action="store_true", help="pave the whole opening; the contour options take no part")
+    ap.add_argument("--paving-method", default="rings", choices=METHODS, help="how the places of the cells are laid out")
+    ap.add_argument("--seed-count", type=int, default=3, help="places the rings of several seeds grow from")
+    ap.add_argument("--spiral-growth", type=int, default=0, help="percent the outer cells of a spiral are wider than the middle ones")
     ap.add_argument("--paint", default="", help="how the elements are colored, as JSON; not given: not colored")
     ap.add_argument("--frame-color", default=FRAME_DEFAULT, choices=tuple(FRAME_COLORS), help="the finish of the four sides")
     ap.add_argument("--out", required=True)
@@ -69,5 +72,6 @@ def plan(args) -> tuple:
                          opening=(frame.border, frame.border, frame.width - frame.border, frame.height - frame.border),
                          cells=args.cells, segments=args.cell_segments, randomness=args.cell_randomness,
                          outline=args.cell_outline, fit=args.fit, rotation=args.rotation, seed=args.paving_seed,
-                         full=args.full_coverage)
+                         full=args.full_coverage, method=args.paving_method, spiral_growth=args.spiral_growth,
+                         seed_count=args.seed_count)
     return frame, contour, paving, give_heights(number_elements(paving.cells), height_map), height_map

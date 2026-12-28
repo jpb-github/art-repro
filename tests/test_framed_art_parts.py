@@ -34,7 +34,7 @@ def test_both_parts_share_the_parameters_and_their_defaults():
     p = FRONT.normalise({})
     assert p == {"width": "300mm", "height": "200mm", "border": "18mm", "depth": "50mm", "backing": "6mm", "groove": "6mm",
                  "rear_space": "15mm", "full_coverage": "off", "segments": 8, "coverage": 50, "randomness": 40, "seed": 0, "cells": 25, "cell_segments": 6,
-                 "cell_randomness": 40, "cell_outline": "smooth", "fit": -1.0, "rotation": 15, "paving_seed": 0,
+                 "cell_randomness": 40, "cell_outline": "smooth", "fit": -1.0, "rotation": 15, "paving_seed": 0, "paving_method": "rings", "spiral_growth": 100, "seed_count": 3,
                  "map_style": "curved cuts", "map_order": "neighbours close", "height_min": 5.0, "height_max": 25.0,
                  "height_steps": 3, "map_regions": 8, "map_smoothness": 30, "map_seed": 0, "top_shape": "flat", "top_angle": 25.0,
                  "top_facets": 5, "top_cut_depth": 6.0, "top_bulge": 4.0, "top_edge_radius": 1.0, "top_border": 1.2, "top_depth": 15.0,

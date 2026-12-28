@@ -1,7 +1,18 @@
-"""The paving inside the contour of the framed art: layers of cells around a first one near the middle. Standard library only and
+"""The paving inside the contour of the framed art: cells placed by one of the METHODS. Standard library only and
 nothing of the app but the contour module; generators/FramedArt/skills/framed-art-generator/scripts/f03_paving.py is an exact copy.
 
-Layout: a cell has the area contour area / asked number. The first one is near the centre of area of the contour; layer k has 6k
+Layout: a cell has the area contour area / asked number. Every method gives each cell a place; the cells are then made from
+the places.
+
+spiral: place n is n golden angles round the first one, at a distance growing as the square root of n, so that every place has one
+cell area (a sunflower head). With a growth of g percent the cells get wider outwards: at the farthest point of the contour they
+are 1 + g / 100 times as wide as at the middle, and the middle ones are so much smaller that the number stays about the asked one.
+
+several seeds: a few first places are drawn inside the contour, apart from each other. Each in turn gets its next ring as in
+rings, round after round; a place too near one already taken is left out. Loose cells move towards their own first place instead of
+the middle.
+
+rings: the first one is near the centre of area of the contour; layer k has 6k
 places on a ring of radius k times the spacing (chosen so that a place stands for one cell area), each layer turned from the one
 inside it by about `rotation` degrees. A cell is kept whole when at least KEEP of it is inside the contour and all of it is inside
 the opening; cells are never cut.
@@ -27,6 +38,11 @@ try:
 except ImportError:                                  # the copy in the generator folder
     from f02_contour import _area as _bezier_area, _beziers, _control_polygon, _dented
 
+METHODS = ("rings", "several seeds", "spiral")
+SEED_APART = 2.0                # spacings between two of several seeds, when they fit
+SEED_INSIDE = 1.5               # spacings from a seed to the outline, when they fit
+NEAR = 0.8                      # spacings: a ring place of one seed nearer than this to a taken one is left out
+GOLDEN = math.pi * (3 - math.sqrt(5))        # the golden angle
 KEEP = 0.5                      # of a cell must be inside the contour
 ROWS = 32                       # scan lines that measure how much of a cell is inside the contour
 SWAY = 0.22                     # largest sideways move of a joint of a shared edge at randomness 100, in edge lengths
@@ -161,9 +177,101 @@ def ring_places(centre, spacing: float, layers: int, *, rotation: float, randomn
     return out
 
 
-def _layout(region: _Region, target: float, rotation: float, randomness: float, rng: random.Random) -> tuple:
-    """(places with their layer, the first place first; the spacing). Places too far from the contour to matter are left out."""
+def spiral_places(centre, target: float, reach: float, randomness: float, rng: random.Random, *, growth: float = 0.0,
+                  extent: float = 1.0) -> list:
+    """(n, x, y) of the places of a spiral from the centre to at least `reach` away from it. target: the area of the cell at the
+    centre; the cells are 1 + growth * d / extent times as wide at the distance d."""
+    phase, sense = rng.random() * 2 * math.pi, rng.choice((-1, 1))
+    step = math.sqrt(target / math.pi)
+    spacing = math.sqrt(3 * target / math.pi)
+    def within(r):                                             # places nearer than r: the integral of one over the cell area
+        u = 1 + growth * r / extent
+        return 2 * math.pi * extent * extent / (target * growth * growth) * (math.log(u) + 1 / u - 1)
+
+    out = [(0, *centre)]
+    radius = 0.0
+    for n in range(1, math.ceil(within(reach) if growth else (reach / step) ** 2) + 1):
+        if growth:
+            low, high = radius, max(2 * radius, step)
+            while within(high) < n:
+                high *= 2
+            for _ in range(50):
+                middle = (low + high) / 2
+                low, high = (middle, high) if within(middle) < n else (low, middle)
+            radius = high
+        else:
+            radius = step * math.sqrt(n)
+        angle = phase + sense * n * GOLDEN
+        move, way = JITTER * spacing * randomness / 100 * math.sqrt(rng.random()), rng.random() * 2 * math.pi
+        move *= 1 + growth * radius / extent
+        out.append((n, centre[0] + radius * math.cos(angle) + move * math.cos(way),
+                    centre[1] + radius * math.sin(angle) + move * math.sin(way)))
+    return out
+
+
+def several_places(outline, box, count: int, spacing: float, rotation: float, randomness: float, rng: random.Random) -> tuple:
+    """(places, homes) of the rings round `count` seeds inside the outline, round after round: the places (round, x, y), the
+    seeds first, and for each the seed (x, y) it belongs to."""
+    x0, y0, x1, y1 = box
+    seeds, apart, inside, misses = [], SEED_APART * spacing, SEED_INSIDE * spacing, 0
+    while len(seeds) < count:
+        p = (rng.uniform(x0, x1), rng.uniform(y0, y1))
+        if (any(a < p[0] < b for a, b in _spans(outline, p[1])) and all(math.dist(p, q) >= apart for q in seeds)
+                and all(math.dist(p, q) >= inside for q in outline)):
+            seeds.append(p)
+        else:
+            misses += 1
+            if misses == 100:                                   # they do not fit so far apart
+                apart, inside, misses = 0.8 * apart, 0.8 * inside, 0
+    rounds = []                                                 # of each seed: the places of each of its rings
+    for seed in seeds:
+        layers = int((max(math.dist(seed, p) for p in outline) + spacing) / spacing) + 2
+        rings = {}
+        for p in ring_places(seed, spacing, layers, rotation=rotation, randomness=randomness, rng=rng):
+            rings.setdefault(p[0], []).append(p)
+        rounds.append(rings)
+    near, margin = NEAR * spacing, 4 * spacing
+    places, homes, taken = [(0, *s) for s in seeds], list(seeds), {}
+    for s in seeds:
+        taken.setdefault((math.floor(s[0] / near), math.floor(s[1] / near)), []).append(s)
+    for k in range(1, max(len(r) for r in rounds) + 1):
+        for seed, rings in zip(seeds, rounds):
+            for _, x, y in rings.get(k, ()):
+                if not (x0 - margin <= x <= x1 + margin and y0 - margin <= y <= y1 + margin):
+                    continue
+                u, v = math.floor(x / near), math.floor(y / near)
+                if any(math.dist((x, y), q) < near for i in (u - 1, u, u + 1) for j in (v - 1, v, v + 1)
+                       for q in taken.get((i, j), ())):
+                    continue
+                taken.setdefault((u, v), []).append((x, y))
+                places.append((k, x, y))
+                homes.append(seed)
+    return places, homes
+
+
+def _centre_area(region: _Region, centre, target: float, growth: float, extent: float) -> float:
+    """The area of the cell at the centre of a growing spiral, so that the cells inside the contour are as many as asked."""
+    x0, y0, x1, y1 = region.box
+    total = weight = 0.0
+    for row in range(2 * ROWS):
+        y = y0 + (row + 0.5) * (y1 - y0) / (2 * ROWS)
+        for a, b in _spans(region.outline, y):
+            count = max(1, math.ceil(2 * ROWS * (b - a) / (x1 - x0)))
+            for i in range(count):
+                d = math.dist(centre, (a + (i + 0.5) * (b - a) / count, y))
+                total += (b - a) / count / (1 + growth * d / extent) ** 2
+                weight += (b - a) / count
+    return target * total / weight
+
+
+def _layout(region: _Region, target: float, method: str, rotation: float, randomness: float, rng: random.Random,
+            growth: float, seeds: int) -> tuple:
+    """(places with their layer, the first place first; the spacing; the width of the cell of each place, in widths of the
+    average cell; for each place where its loose cell moves to). Places too far from the contour to matter are left out."""
     spacing = math.sqrt(3 * target / math.pi)               # layer k: 6k places on a ring of area 2 pi k spacing2
+    if method == "several seeds":
+        places, homes = several_places(region.outline, region.box, seeds, spacing, rotation, randomness, rng)
+        return places, spacing, [1.0] * len(places), homes
     middle = _centroid(region.outline)
     offset, way = 0.25 * math.sqrt(target / math.pi) * 2 * math.sqrt(rng.random()), rng.random() * 2 * math.pi
     centre = (middle[0] + offset * math.cos(way), middle[1] + offset * math.sin(way))
@@ -171,10 +279,16 @@ def _layout(region: _Region, target: float, rotation: float, randomness: float, 
     layers = int((reach + spacing) / spacing) + 2            # two more bound the fitted cells of the last ones
     x0, y0, x1, y1 = region.box
     margin = 4 * spacing
-    places = [(0, *centre)] + [
-        p for p in ring_places(centre, spacing, layers, rotation=rotation, randomness=randomness, rng=rng)
-        if x0 - margin <= p[1] <= x1 + margin and y0 - margin <= p[2] <= y1 + margin]
-    return places, spacing
+    if method != "spiral":
+        growth = 0.0
+    start = _centre_area(region, centre, target, growth, reach) if growth else target
+    if method == "spiral":
+        rest = spiral_places(centre, start, reach + 3 * spacing * (1 + growth), randomness, rng, growth=growth, extent=reach)[1:]
+    else:
+        rest = ring_places(centre, spacing, layers, rotation=rotation, randomness=randomness, rng=rng)
+    places = [(0, *centre)] + [p for p in rest if x0 - margin <= p[1] <= x1 + margin and y0 - margin <= p[2] <= y1 + margin]
+    sizes = [math.sqrt(start / target) * (1 + growth * math.dist(centre, p[1:]) / reach) for p in places]
+    return places, spacing, sizes, [centre] * len(places)
 
 
 # ---- fitted cells ----
@@ -312,17 +426,18 @@ def _fitted(places, spacing, region, segments, randomness, smooth, rng) -> list:
 
 # ---- fitted cells, full coverage ----
 
-def _full_places(places, spacing: float, box) -> list:
+def _full_places(places, sizes, spacing: float, box) -> list:
     """The places that make cells: inside the rectangle, moved in from its sides, none on top of another."""
     x0, y0, x1, y1 = box
-    mx, my = min(FULL_INSET * spacing, (x1 - x0) / 4), min(FULL_INSET * spacing, (y1 - y0) / 4)
-    taken = []
-    for layer, x, y in places:
+    taken, widths = [], []
+    for (layer, x, y), size in zip(places, sizes):
         if layer and not (x0 <= x <= x1 and y0 <= y <= y1):
             continue
+        mx, my = min(FULL_INSET * spacing * size, (x1 - x0) / 4), min(FULL_INSET * spacing * size, (y1 - y0) / 4)
         p = (layer, min(x1 - mx, max(x0 + mx, x)), min(y1 - my, max(y0 + my, y)))
-        if all(math.dist(p[1:], q[1:]) >= FULL_APART * spacing for q in taken):
+        if all(math.dist(p[1:], q[1:]) >= FULL_APART * spacing * min(size, other) for q, other in zip(taken, widths)):
             taken.append(p)
+            widths.append(size)
     return taken
 
 
@@ -393,9 +508,9 @@ def _split(bezier) -> tuple:
     return (a, ab, abc, m), (m, bcd, cd, d)
 
 
-def _full_fitted(places, spacing, box, target, segments, randomness, smooth, rng) -> list:
+def _full_fitted(places, sizes, spacing, box, target, segments, randomness, smooth, rng) -> list:
     """The cells that tile the rectangle `box`. Smooth: along the sides they bulge to the line and pull back where two meet."""
-    places = _full_places(places, spacing, box)
+    places = _full_places(places, sizes, spacing, box)
     size = math.sqrt(target)
     short = min(box[2] - box[0], box[3] - box[1])              # a narrow frame: everything along its sides stays small
     near = min((1.5 * NOTCH if smooth else 0.05) * size, FULL_INSET * spacing / 2, short / 8)
@@ -652,15 +767,38 @@ def _turned(pieces, angle: float) -> tuple:
     return tuple(tuple((x * cos - y * sin, x * sin + y * cos) for x, y in piece) for piece in pieces)
 
 
-def _arrive(pieces, middle, way, placed: list, gap: float) -> tuple:
-    """(where it ends, its polygon): a shape that comes from outside along `way` and settles; at the middle when it is alone."""
+def _from_near(poly, radius: float, home, way, start: float, placed: list, gap: float) -> tuple:
+    """Where a shape on its way `way` to its home first stops, coming from near its place: it starts at the first distance from
+    home, `start` or more, where its circle is clear of every placed cell (from far outside another cluster could stop it)."""
+    ux, uy = way
+    blocked = []                                              # distances from home at which the circle meets a cell
+    for other in placed:
+        ox, oy = other.centre[0] - home[0], other.centre[1] - home[1]
+        room, across = radius + other.radius + gap, ox * uy - oy * ux
+        if abs(across) < room:
+            half = math.sqrt(room * room - across * across)
+            along = -(ox * ux + oy * uy)
+            blocked.append((along - half, along + half))
+    for low, high in sorted(blocked):
+        if low < start < high:
+            start = high
+    centre = (home[0] - start * ux, home[1] - start * uy)
+    t = _free([(x + centre[0], y + centre[1]) for x, y in poly], centre, radius, way, start, placed, gap)
+    return centre[0] + t * ux, centre[1] + t * uy
+
+
+def _arrive(pieces, middle, way, placed: list, gap: float, start: float | None = None) -> tuple:
+    """(where it ends, its polygon): a shape that comes along `way` and settles; at the middle when it is alone. It comes from
+    outside everything, or from `start` or a little more away from the middle."""
     poly = _polyline(pieces)
     if _signed_area(poly) < 0:
         poly = poly[::-1]
     if not placed:
         return middle, poly
     radius = max(math.hypot(*p) for p in poly)
-    return _settle(poly, radius, _travel(poly, radius, middle, way, placed, gap), middle, placed, gap), poly
+    first = (_travel(poly, radius, middle, way, placed, gap) if start is None else
+             _from_near(poly, radius, middle, way, start, placed, gap))
+    return _settle(poly, radius, first, middle, placed, gap), poly
 
 
 def _overshoot(poly, at, box) -> tuple:
@@ -688,13 +826,12 @@ def _slid_in(poly, at, box, placed: list, gap: float):
     return None if any(abs(v) > TOUCHING for v in _overshoot(poly, at, box)) else at
 
 
-def _loose(places, region, target, segments, randomness, smooth, fit, rng, stop, box=None) -> list:
-    shapes = [_shape(segments, randomness, smooth, target, rng) for _ in places]
+def _loose(places, sizes, homes, near_start: bool, region, target, segments, randomness, smooth, fit, rng, stop, box=None) -> list:
+    shapes = [_shape(segments, randomness, smooth, target * size * size, rng) for size in sizes]
     # drawn after the shapes, so that a seed gives the same shapes whatever the fit
     gaps = [fit * rng.random() + 2 * CHORD for _ in places]
-    middle = places[0][1:]
     placed, out = [], []
-    for (layer, x, y), shape, gap in zip(places, shapes, gaps):
+    for (layer, x, y), shape, gap, middle in zip(places, shapes, gaps, homes):
         away = math.dist(middle, (x, y))
         way = ((middle[0] - x) / away, (middle[1] - y) / away) if away else (1.0, 0.0)
         best = None
@@ -705,7 +842,7 @@ def _loose(places, region, target, segments, randomness, smooth, fit, rng, stop,
                 if stop and stop():
                     raise PavingStopped()
                 pieces = _turned(sized, 2 * math.pi * turn / ORIENTATIONS) if turn else sized
-                at, poly = _arrive(pieces, middle, way, placed, gap)
+                at, poly = _arrive(pieces, middle, way, placed, gap, away if near_start else None)
                 if box:                                        # full coverage: wholly inside the rectangle
                     at = _slid_in(poly, at, box, placed, gap)
                     if at is None:
@@ -727,28 +864,34 @@ def _loose(places, region, target, segments, randomness, smooth, fit, rng, stop,
 
 
 def plan_paving(*, contour_beziers, contour_area: float, opening: tuple, cells: int, segments: int, randomness: float,
-                outline: str, fit: float, rotation: float, seed: int, full: bool = False, stop=None) -> Paving:
+                outline: str, fit: float, rotation: float, seed: int, full: bool = False, stop=None, method: str = "rings",
+                spiral_growth: int = 0, seed_count: int = 3) -> Paving:
     """The paving of the contour for this seed. opening: (left, top, right, bottom) of the visible opening.
     full: the contour is the rectangle of full coverage; fitted cells tile it, loose ones stay inside, grouped towards the middle, shrunk where needed.
     Raises PavingError naming the parameter at fault. stop: asked all along the placing of loose cells (the slow ones); when
     it answers true, PavingStopped is raised."""
     for name, value, lo, hi in (("cells", cells, 4, 200), ("cell_segments", segments, 3, 16), ("cell_randomness", randomness, 0, 100),
-                                ("rotation", rotation, 0, 30)):
+                                ("rotation", rotation, 0, 30), ("spiral_growth", spiral_growth, 0, 300),
+                                ("seed_count", seed_count, 2, 12)):
         if not lo <= value <= hi:
             raise PavingError(name, "must be from %g to %g" % (lo, hi))
     if outline not in ("smooth", "geometric"):
         raise PavingError("cell_outline", "must be smooth or geometric")
+    if method not in METHODS:
+        raise PavingError("paving_method", "must be one of " + ", ".join(METHODS))
     check_fit(fit)
     rng = random.Random(seed)
     region = _Region(contour_beziers, opening)
     target = contour_area / cells
-    places, spacing = _layout(region, target, rotation, randomness, rng)
+    places, spacing, sizes, homes = _layout(region, target, method, rotation, randomness, rng, spiral_growth / 100,
+                                            min(seed_count, cells))
     smooth = outline == "smooth"
     if fit < 0 and full:
-        found = _full_fitted(places, spacing, region.box, target, segments, randomness, smooth, rng)
+        found = _full_fitted(places, sizes, spacing, region.box, target, segments, randomness, smooth, rng)
     elif fit < 0:
         found = _fitted(places, spacing, region, segments, randomness, smooth, rng)
     else:
-        found = _loose(places, region, target, segments, randomness, smooth, fit, rng, stop, region.box if full else None)
+        found = _loose(places, sizes, homes, method == "several seeds", region, target, segments, randomness, smooth, fit, rng,
+                       stop, region.box if full else None)
     found.sort(key=lambda c: c.layer)
     return Paving(tuple(found), cells, target, sum(c.area for c in found) / len(found) if found else 0.0)
