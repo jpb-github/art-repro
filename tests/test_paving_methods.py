@@ -1,9 +1,11 @@
 """The paving methods beside the rings."""
 import hashlib
+import json
 import math
 import os
 import random
 
+import cadquery as cq
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -12,7 +14,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from app.framed_art_tab import FramedArtTab  # noqa: E402
 from core.catalogue import get_part, paving_of  # noqa: E402
 from core.elements import number_elements  # noqa: E402
-from core.frame_paving import PavingError, PavingStopped, _Region, _centroid, _layout, flatten, several_places, spiral_places  # noqa: E402
+from core.frame_paving import METHODS, PavingError, PavingStopped, _Region, _centroid, _layout, flatten, several_places, spiral_places  # noqa: E402
 from core.params import ParamError  # noqa: E402
 from tests.test_frame_paving import check_cells, contour, inside, nearest_gaps, paving, polygon  # noqa: E402
 from tests.test_framed_art_parts import run  # noqa: E402
@@ -475,7 +477,8 @@ def covered(result, c, box=(18, 18, 282, 182), samples=1500):
     """The most cells a point of the box is in."""
     rng = random.Random(0)
     polys = [polygon(x, 40) for x in result.cells]
-    return max(sum(inside((rng.uniform(box[0], box[2]), rng.uniform(box[1], box[3])), q) for q in polys) for _ in range(samples))
+    points = [(rng.uniform(box[0], box[2]), rng.uniform(box[1], box[3])) for _ in range(samples)]
+    return max(sum(inside(point, q) for q in polys) for point in points)
 
 
 @pytest.mark.parametrize("cells", [25, 80, 200])
@@ -595,3 +598,27 @@ def test_the_band_settings_go_with_flowing_bands_only(qapp, tmp_path):
     assert tab.view.cells() == drawn(made.cells)
     tab.form.set_value("band_wave", "10")
     assert tab.view.cells() == ()
+
+
+# ---- whole run: the real generators, every method ----
+
+@pytest.mark.parametrize("fit", [-1, 2])
+@pytest.mark.parametrize("method", METHODS)
+def test_every_method_builds_the_drawing_the_model_and_the_wiring(method, fit, tmp_path):
+    p = FRONT.normalise({"seed": "3", "paving_seed": "5", "cells": "20", "fit": str(fit), "paving_method": method})
+    elements = number_elements(paving_of(p).cells)
+    made = {}
+    for part, script in ((FRONT, "build_front_view.py"), (MODEL, "build_model.py"), (WIRING, "build_wiring.py")):
+        out = tmp_path / script.split(".")[0]
+        out.mkdir()
+        inv = part.invocation(p, out)
+        r = run(script, inv.args, out)
+        assert r.returncode == 0, r.stdout + r.stderr
+        made[part] = [out / name for name in inv.outputs]
+    drawing = made[FRONT][0].read_text(encoding="utf-8")
+    assert drawing.count("<path ") >= len(elements)
+    assembly = cq.Assembly.importStep(str(made[MODEL][0]))
+    solids = [o.obj for name, o in assembly.traverse() if name.startswith("Element") and o.obj is not None]
+    assert len(solids) == len(elements) and all(x.isValid() and x.Volume() > 0 for x in solids)
+    ledmap = json.loads(next(f for f in made[WIRING] if f.suffix == ".json").read_text(encoding="utf-8"))
+    assert sorted(i for i in ledmap["map"] if i >= 0) == list(range(len(elements)))

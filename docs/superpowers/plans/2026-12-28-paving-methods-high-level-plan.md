@@ -44,11 +44,11 @@ loose code makes their cells; splitting and flowing bands add their own cell mak
   thin and pointed pieces redrawn.
   Tests: exactly the asked count; the areas add up to the contour's (fit -1); no overlap; fit 3 leaves every two neighbours from
   0 to 3 mm apart; randomness 0 gives near equal areas; a concave contour.
-- [ ] **4. Flowing bands.** (Built, tests written but not run yet, on the user's request.) Same files and `band_stretch`, `band_wave`: places on a grid along the flow, area-keeping stretch and
+- [x] **4. Flowing bands.** Same files and `band_stretch`, `band_wave`: places on a grid along the flow, area-keeping stretch and
   wave; loose cells aligned with the flow, sliding along their band.
   Tests: cells longer along the flow by about the stretch; average area near the target; no overlap, fitted, loose and full
   coverage; wave 0 gives straight bands; nothing outside the opening.
-- [ ] **5. Whole run and notes.** (Notes written; the runs and tests are left for later, on the user's request.) A front SVG, a STEP and a wiring diagram built for each method; `CLAUDE.md` gets the paragraph.
+- [x] **5. Whole run and notes.** A front SVG, a STEP and a wiring diagram built for each method; `CLAUDE.md` gets the paragraph.
   Tests: real generator runs, one per method; `tests/test_frame_paving.py`, `test_full_coverage.py`, `test_framed_art_tab.py`,
   `test_framed_art_parts.py`.
 
@@ -115,6 +115,7 @@ Added for each task when it starts.
   with rings. Full coverage: the flow runs along a side (not any direction, a change from the spec) and the waves fade to
   nothing at the two sides along it, so that the bands tile the rectangle without slivers.
 - Loose: shapes made exactly `stretch` times as long as high, slid along their band towards the middle (`_from_near`) in flat
-  coordinates, then bent; bands `LOOSE_BAND` higher; gaps at least `BENT_GAP`.
+  coordinates, then bent; bands `LOOSE_BAND` higher; gaps at least `BENT_GAP`. A stopped cell steps a little aside to get past a
+  bulge of the next band (`_along`, added when the tests showed too few cells kept).
 - Tests: count and area; stretch measured; one direction for straight bands; seed changes direction; full coverage tiles;
   loose no overlap; narrow frame; stop; settings, command line, names, screen and generator the same.

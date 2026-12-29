@@ -85,6 +85,8 @@ UNEQUAL = 0.6                   # of the length of a cell at randomness 100, bot
 SLANT = 0.25                    # most lean of a cross edge at randomness 100, in band heights
 LOOSE_BAND = 1.15               # loose cells: height of a band, in heights of a fitted one (their shapes are not flat)
 BENT_GAP = 0.25                 # mm: least gap of loose cells, more than what bending them can bring them nearer
+ASIDE = (15, -15, 35, -35, 60, -60, 0)    # degrees from along the band, tried in this order by a stopped cell
+STRAY = 0.3                     # most a loose cell leaves the middle of its band, in band heights
 # full coverage, fitted cells
 FULL_INSET = 0.35               # least distance of a place from a side, in spacings
 FULL_APART = 0.6                # and from another place
@@ -1383,6 +1385,29 @@ def _stretched(pieces, stretch: float) -> tuple:
     return tuple(tuple((x * sx, y / sx) for x, y in piece) for piece in pieces)
 
 
+def _along(poly, radius: float, at, home, low: float, high: float, placed: list, gap: float) -> tuple:
+    """Slide a stopped shape on towards home, a little aside too to get past a bulge of the next band; its v stays from `low`
+    to `high`. Where it ends."""
+    for _ in range(SETTLE_STEPS):
+        left = abs(home[0] - at[0])
+        if left <= SETTLE_GAIN:
+            break
+        moved = [(x + at[0], y + at[1]) for x, y in poly]
+        for angle in ASIDE:
+            a = math.radians(angle)
+            way = (math.copysign(math.cos(a), home[0] - at[0]), math.sin(a))
+            limit = min(radius, left / math.cos(a))
+            if way[1]:
+                limit = min(limit, max(0.0, ((high if way[1] > 0 else low) - at[1]) / way[1]))
+            t = _free(moved, at, radius, way, limit, placed, gap) if limit > 0 else 0.0
+            if t * math.cos(a) > SETTLE_GAIN:
+                at = (at[0] + t * way[0], at[1] + t * way[1])
+                break
+        else:
+            break
+    return at
+
+
 def _flow_loose(region: _Region, flow: _Flow, target: float, segments: int, randomness: float, smooth: bool, stretch: float,
                 fit: float, rng: random.Random, stop) -> list:
     high = math.sqrt(target / stretch)
@@ -1397,7 +1422,8 @@ def _flow_loose(region: _Region, flow: _Flow, target: float, segments: int, rand
     places.sort(key=lambda p: (abs(p[0] - um) + abs(p[1] - vm), p))
     shapes = [_stretched(_shape(segments, randomness, smooth, target, rng), stretch) for _ in places]
     gaps = [fit * rng.random() + BENT_GAP for _ in places]
-    box = (flow.u0, flow.v0, flow.u1, flow.v1) if flow.full else None
+    edge = BENT_GAP / 2 if flow.height else 0.0               # bending the curves can carry them that little farther
+    box = (flow.u0 + edge, flow.v0 + edge, flow.u1 - edge, flow.v1 - edge) if flow.full else None
     placed, out = [], []
     for (u, v), shape, gap in zip(places, shapes, gaps):
         if stop and stop():
@@ -1409,7 +1435,20 @@ def _flow_loose(region: _Region, flow: _Flow, target: float, segments: int, rand
             poly = _polyline(pieces)
             if _signed_area(poly) < 0:
                 poly = poly[::-1]
-            at = _from_near(poly, max(math.hypot(*p) for p in poly), home, way, abs(um - u), placed, gap) if placed else home
+            if box:                                            # in an edge band: its way starts inside the side, not across it
+                ys = [y for _, y in poly]
+                home = (um, min(max(v, box[1] - min(ys)), box[3] - max(ys)))
+            if placed:
+                radius = max(math.hypot(*p) for p in poly)
+                at = _from_near(poly, radius, home, way, abs(um - u), placed, gap)
+                room = STRAY * LOOSE_BAND * high
+                lowest, highest = home[1] - room, home[1] + room
+                if box:                                        # and it does not leave the sides
+                    ys = [y for _, y in poly]
+                    lowest, highest = max(lowest, box[1] - min(ys)), min(highest, box[3] - max(ys))
+                at = _along(poly, radius, at, home, lowest, highest, placed, gap)
+            else:
+                at = home
             if box:
                 at = _slid_in(poly, at, box, placed, gap)
             if at:
