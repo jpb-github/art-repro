@@ -84,7 +84,7 @@ Press **Generate**, tick what you want and choose a folder. Everything goes into
 
 The strand runs through the elements in the order of their numbers, in snake: the first row from left to right, the next from right to left, and so on, so on a reversed row the LED number is not the element number (the diagram shows both). In **Wiring**, set the most LEDs fed from one injection point (50; a LED takes up to 60 mA) and the cell size of the WLED map (0: about 10 mm, finer if two LEDs would share a cell).
 
-On the plates, the elements stand on their foot, at least 5 mm apart, and cover at most 80 % of the bed. Each has its number from the 2D map engraved underneath (for inside lighting the shell has no number: it is cut out of the plate of its support, which reads the right way round from below). An element that cannot be printed or engraved is listed in `plates.csv` with the reason. Slicing settings are up to your slicer.
+On the plates, the elements stand on their foot, at least 5 mm apart, and cover at most 80 % of the bed. Each has its number from the 2D map engraved underneath (for inside lighting the shell has no number: it is raised on the plate of its support, in a sans-serif font, read from above). An element that cannot be printed or engraved is listed in `plates.csv` with the reason. Slicing settings are up to your slicer.
 
 The color letters on the map match those in the lists and plate names. Large designs with complex tops can take a few minutes to build and produce files of 100 MB or more. **Cancel** stops the work without saving anything, and **Save again** saves the last result to another folder.
 

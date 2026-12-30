@@ -1,7 +1,7 @@
 """The support of the top of a hollow element (f17_hollow.py): a tree of one piece that stands in the opening of the floor and is
 pulled out downwards.
 
-A thin plate lies on the bed inside the opening (the number of the element cut right through it), trunks rise from it and branch, at most
+A thin plate lies on the bed inside the opening (the number of the element raised on it), trunks rise from it and branch, at most
 `angle` degrees from vertical, towards thin tips that stop `gap` under the ceiling, so the print never fuses to them. The outer
 4 to 5 mm of the ceiling rests on the wall; the tips only cover the opening. A ring of tips and a hexagonal grid inside it, one
 under every low point of the ceiling (the bottom of a dish bowl), branches joined from the nearest pair upwards, balls at the
@@ -53,7 +53,7 @@ class Supported:
     farthest: float               # the widest stretch of ceiling with no tip or wall within it, mm
     volume: float                 # mm3
     spacing: float                # the one used
-    engraving: str = ""           # why the number is not cut out of the plate, "" when it is
+    engraving: str = ""           # why the number is not on the plate, "" when it is
 
 
 # ---- polygons ----
@@ -213,25 +213,24 @@ def tree(area, ceiling, s: Settings, spacing: float):
 
 
 def numbered(plate, base, segments, s: Settings, number) -> tuple:
-    """(plate, why not): the plate with the number cut right through it where no trunk stands and there is room, and "". The number
-    tells which element the support belongs to when it has been pulled out; reading from below it is the right way round."""
+    """(plate, why not): the plate with the number raised on it where no trunk stands and there is room, and "". The number tells
+    which element the support belongs to; it is read from above, on the bed, once the element has been lifted off."""
     import cadquery as cq
-    from f15_engrave import CUT_FAILED, NO_PLATE_ROOM, plate_places
+    from f15_engrave import NO_PLATE_ROOM, NOT_RAISED, plate_places
 
     if number is None:
         return plate, ""
     feet = [(float(low[0]), float(low[1]), rl) for _, _, low, rl in segments if low[2] < s.plate + 0.5]
-    rects = plate_places(number, base, feet)
-    if rects is None:
+    found = plate_places(number, base, feet)
+    if found is None:
         return plate, NO_PLATE_ROOM
-    tools = [cq.Solid.makeBox(x1 - x0, y1 - y0, s.plate + 1.3, cq.Vector(x0, y0, -1.0)) for x0, y0, x1, y1 in rects]
     try:
-        left = plate.cut(*tools).Solids()
+        made = plate.fuse(*[x.translate(cq.Vector(0, 0, s.plate)) for x in found]).Solids()
     except Exception:
-        return plate, CUT_FAILED
-    if len(left) != 1 or not left[0].isValid() or not 0 < volume_of(left[0]) < volume_of(plate):
-        return plate, CUT_FAILED
-    return left[0], ""
+        return plate, NOT_RAISED
+    if len(made) != 1 or not made[0].isValid() or not volume_of(made[0]) > volume_of(plate):
+        return plate, NOT_RAISED
+    return made[0], ""
 
 
 def solid_of_tree(segments, plate, s: Settings, swell: float):
@@ -274,7 +273,7 @@ def widest_unsupported(inner, ceiling, tips) -> float:
 
 
 def support(hollowed, s: Settings = Settings(), number=None) -> Supported:
-    """The support of a Hollowed (f17_hollow), or NoSupport. number: of the element, cut out of the plate when given."""
+    """The support of a Hollowed (f17_hollow), or NoSupport. number: of the element, raised on the plate when given."""
     import cadquery as cq
 
     base = inset(hollowed.hole, s.clear)

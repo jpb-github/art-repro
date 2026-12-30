@@ -125,42 +125,45 @@ def engrave(shape, element, moved=None) -> tuple:
     return shape, CUT_FAILED
 
 
-# ---- the number cut out of the plate of a support (f18_support.py) ----
+# ---- the number raised on the plate of a support (f18_support.py) ----
 
+FONT = "Arial"                    # bold; every Windows has it
+RAISED = 0.6                      # mm above the plate, three layers
+SUNK = 0.2                        # mm into the plate, so that the two join
 EDGE = 1.0                        # mm, kept between the number and the edge of the plate
 AROUND_TRUNK = 0.8                # mm, kept between the number and a trunk's foot
 STEP = 0.5                        # mm, grid of the places tried
 NO_PLATE_ROOM = "no room for the number on the support plate"
+NOT_RAISED = "the number could not be added to the support plate"
 
 
-def _loops(segments: str, x: float, y: float, width: float, height: float, s: float) -> list:
-    """The empty insides of the closed loops of a digit (of 0, 4, 6, 8, 9): cut out too, else they would stay as loose bits."""
-    middle = y + height / 2
-    found = []
-    if set("abfg") <= set(segments):
-        found.append((x + s, middle + s / 2, x + width - s, y + height - s))
-    if set("cdeg") <= set(segments):
-        found.append((x + s, y + s, x + width - s, middle - s / 2))
-    return found
+def plate_text(number: int, height: float, quarter: int) -> tuple:
+    """(solids, width, depth): the number in a sans-serif font with digits of this height and a bar under them (6 and 9), centred on
+    the origin, from z = -SUNK to RAISED, read normally from above; for quarter = 1 turned a quarter. width, depth: of its box."""
+    import cadquery as cq
 
+    def written(size: float):
+        return cq.Workplane("XY").text(str(number), size, SUNK + RAISED, combine=False, font=FONT, kind="bold",
+                                       halign="center", valign="center").val()
 
-def plate_rects(number: int, height: float, quarter: int) -> list:
-    """The rectangles to cut out round the origin: the digits and the insides of their loops, mirrored as the number under the foot
-    is (it reads normally when the plate is looked at from below), and for quarter = 1 turned a quarter."""
-    text = str(number)
-    s, width, gap, total, tall = _sizes(text, height)
-    x, y = -total / 2, -tall / 2
-    rects = []
-    for i, c in enumerate(text):
-        left = x + i * (width + gap)
-        rects += _digit(SEGMENTS[c], left, y + 2 * s, width, height, s) + _loops(SEGMENTS[c], left, y + 2 * s, width, height, s)
-    mirrored = [(-x1, y0, -x0, y1) for x0, y0, x1, y1 in rects]
-    return mirrored if not quarter else [(-y1, x0, -y0, x1) for x0, y0, x1, y1 in mirrored]
+    text = written(10.0 * height / written(10.0).BoundingBox().ylen)
+    box = text.BoundingBox()
+    s = _stroke(height)
+    wide, tall = box.xlen, box.ylen + 2 * s                       # the bar and the space above it
+    text = text.translate(cq.Vector(-(box.xmin + box.xmax) / 2, tall / 2 - box.ymax, -SUNK - box.zmin))
+    bar = cq.Solid.makeBox(wide, s, SUNK + RAISED, cq.Vector(-wide / 2, -tall / 2, -SUNK))
+    solids = text.Solids() + [bar]
+    if quarter:
+        solids = [x.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), 90) for x in solids]
+        wide, tall = tall, wide
+    return solids, wide, tall
 
 
 def plate_places(number: int, plate, feet):
-    """The rectangles of the number on the plate (a wire; feet: (x, y, radius) of the trunks standing on it): the tallest digits that
-    fit (3 to 8 mm, upright or turned a quarter), as near the middle as may be; None when there is no room."""
+    """The solids of the number where they go on the plate (a wire; feet: (x, y, radius) of the trunks standing on it), from
+    z = -SUNK to RAISED: the tallest digits that fit (3 to 8 mm, upright or turned a quarter), as near the middle as may be; None
+    when there is no room."""
+    import cadquery as cq
     import numpy as np
     from f18_support import clearance, sampled
 
@@ -175,35 +178,27 @@ def plate_places(number: int, plate, feet):
     if not mask.any():
         return None
     middle = (box.xmin + box.xmax) / 2, (box.ymin + box.ymax) / 2
+    sums = np.pad(mask.astype(int).cumsum(0).cumsum(1), ((1, 0), (1, 0)))        # free nodes of any box in four reads
 
     def fits(height: float, quarter: int):
-        rects = plate_rects(number, height, quarter)
-        offsets = set()
-        for a, b, c, d in rects:
-            for i in range(math.floor(a / STEP), math.ceil(c / STEP) + 1):
-                for j in range(math.floor(b / STEP), math.ceil(d / STEP) + 1):
-                    offsets.add((i, j))
-        good = np.ones(mask.shape, bool)
-        for i, j in offsets:
-            moved = np.zeros(mask.shape, bool)
-            src = mask[max(i, 0):mask.shape[0] + min(i, 0), max(j, 0):mask.shape[1] + min(j, 0)]
-            moved[max(-i, 0):max(-i, 0) + src.shape[0], max(-j, 0):max(-j, 0) + src.shape[1]] = src
-            good &= moved
-            if not good.any():
-                return None
-        found = np.argwhere(good)
+        solids, wide, tall = plate_text(number, height, quarter)
+        ni, nj = math.ceil(wide / 2 / STEP), math.ceil(tall / 2 / STEP)
+        a, b = 2 * ni + 1, 2 * nj + 1
+        if a > mask.shape[0] or b > mask.shape[1]:
+            return None
+        inside = sums[a:, b:] - sums[:-a, b:] - sums[a:, :-b] + sums[:-a, :-b]
+        found = np.argwhere(inside == a * b) + (ni, nj)           # the middles of the boxes that are free all over
         if not len(found):
             return None
         d = (xs[0] + found[:, 0] * STEP - middle[0]) ** 2 + (ys[0] + found[:, 1] * STEP - middle[1]) ** 2
         cx, cy = found[int(d.argmin())]
-        cx, cy = xs[0] + cx * STEP, ys[0] + cy * STEP
-        return [(a + cx, b + cy, c + cx, d + cy) for a, b, c, d in rects]
+        return [x.translate(cq.Vector(float(xs[0] + cx * STEP), float(ys[0] + cy * STEP), 0)) for x in solids]
 
     best, height = None, LOWEST
     while height <= HIGHEST + 1e-9:
-        found = [r for r in (fits(height, 0), fits(height, 1)) if r is not None]
-        if not found:
+        found = next((r for r in (fits(height, q) for q in (0, 1)) if r is not None), None)
+        if found is None:
             break
-        best = found[0]
+        best = found
         height += 0.5
     return best

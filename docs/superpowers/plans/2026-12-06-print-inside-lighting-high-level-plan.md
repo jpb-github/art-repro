@@ -133,3 +133,5 @@ support came out of the STEP file inside out (negative volume, a boolean on it t
 Change 2026-12-16 (asked by the user): the number is no longer engraved in the floor ring; it is cut right through the base plate of the support (`f18_support.numbered`, `f15_engrave.plate_places`), and the two grip holes of the plate are gone. `engrave_ring`/`ring_places` were removed; the shell is not engraved. `plates.csv` "engraved" now says whether the number is cut out of the support plate. Tests in `tests/test_print_lighting.py`.
 
 Task 6: the dialog and the window needed no change (they already follow `print_missing` and the catalogue); README (settings, supports, ring number) and the state paragraph of `CLAUDE.md` updated.
+
+Change 2026-12-30 (asked by the user): the number is no longer cut through the plate of the support; it is raised 0.6 mm on it in a sans-serif font (Arial Bold, `f15_engrave.plate_text`), with the bar under it, and reads from above (the support stays on the bed when the element is lifted off). `plate_rects` and the cutting of the loops were removed.

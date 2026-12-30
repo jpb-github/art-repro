@@ -1,5 +1,5 @@
 """Elements ready to print for inside lighting: each one hollowed (f17_hollow.py), and its support built (f18_support.py) with the
-number of the element cut out of the plate of the support. One element is a job; many are done on most of the cores, the shapes
+number of the element raised on the plate of the support. One element is a job; many are done on most of the cores, the shapes
 crossing to the workers as BREP bytes.
 
 An element that cannot be made comes back as ("out", reason): the funnel and the tube cluster are not hollowed (the cups are too
