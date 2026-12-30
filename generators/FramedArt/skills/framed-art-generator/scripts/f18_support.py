@@ -7,9 +7,10 @@ A thin plate lies on the bed inside the opening (the number of the element raise
 under every low point of the ceiling (the bottom of a dish bowl), branches joined from the nearest pair upwards, balls at the
 joints.
 
-Every support is checked: one valid solid that is still one after a STEP file, no overlap with the shell, inside the opening all
+Every support is checked: one valid solid that holds the whole plate and is still one after a STEP file (also once meshed
+and placed as on a plate), no overlap with the shell, inside the opening all
 over (it must come out), and the widest flat stretch of ceiling with no tip or wall near is measured. OpenCascade now and then
-makes a broken union: the balls of the joints are then made a little larger or smaller, and then fewer, wider spaced tips are
+makes a broken union (the plate can even be missing from it): the balls of the joints are then made a little larger or smaller, and then fewer, wider spaced tips are
 tried. NoSupport is raised when nothing works; the element is left out and listed.
 """
 import math
@@ -18,11 +19,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from f08_shapes import prism, volume_of
-from f17_hollow import heights_on, inset, mended
+from f17_hollow import heights_on, inset, mended, reads_back
 
 GRID = 0.5                        # mm, of the ceiling's heights
 SWELLS = (1.08, 1.12, 1.05, 1.1, 1.03)
 SPACINGS = (1.0, 1.2, 1.45)       # of Settings.spacing, tried in turn
+TURNED, MOVED = 90.0, (100.0, 100.0, 0.0)      # a support must also be written right once placed on a plate
 NO_TREE, BROKEN, TOUCHES, OUTSIDE = "no support could be built", "the support is not valid", "the support touches the shell", \
                                     "the support does not fit the opening"
 
@@ -253,6 +255,25 @@ def solid_of_tree(segments, plate, s: Settings, swell: float):
     return parts[0].fuse(*parts[1:], tol=1e-4).Solids()
 
 
+def underside(shape) -> float:
+    """The area of the flat faces of a solid that lie on the bed."""
+    return sum(f.Area() for f in shape.Faces()
+               if f.geomType() == "PLANE" and f.BoundingBox().zlen < 0.01 and abs(f.BoundingBox().zmin) < 0.01)
+
+
+def holds(made, plate) -> bool:
+    """Whether the plate is still in the union: its whole underside on the bed (no boolean: it gives nothing on good ones)."""
+    return underside(made) >= 0.99 * underside(plate) > 0
+
+
+def written_on_a_plate(made) -> bool:
+    """Whether the support, meshed as it is by then, is still right in a STEP file once turned and moved as a plate holds it:
+    a solid can be written right until it has been meshed, and wrong afterwards."""
+    import cadquery as cq
+
+    return reads_back(made.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), TURNED).translate(cq.Vector(*MOVED)))
+
+
 def widest_unsupported(inner, ceiling, tips) -> float:
     """The widest flat stretch of ceiling with no tip or wall near: over a 1 mm grid, the largest of the smaller of the distance to
     the wall and to the nearest tip."""
@@ -295,8 +316,12 @@ def support(hollowed, s: Settings = Settings(), number=None) -> Supported:
                 found = solid_of_tree(segments, plate, s, swell)
             except Exception:
                 continue
-            made = mended(found[0]) if len(found) == 1 and found[0].isValid() else None
-            if made is None:
+            try:
+                made = mended(found[0]) if len(found) == 1 and found[0].isValid() else None
+                whole = made is not None and holds(made, plate)
+            except Exception:                                       # OpenCascade can also give up on repairing a union
+                whole = False
+            if not whole:
                 last = BROKEN
                 continue
             if sum(volume_of(x) for x in hollowed.shell.intersect(made).Solids()) > 0.01:
@@ -305,6 +330,10 @@ def support(hollowed, s: Settings = Settings(), number=None) -> Supported:
             points = [(q.x, q.y) for q in made.tessellate(0.03, 0.15)[0]]
             if clearance(edge, points).min() <= 0:
                 last = OUTSIDE
+                continue
+            made.tessellate(0.05, 0.2)                              # as build_print does for the footprint
+            if not written_on_a_plate(made):
+                last = BROKEN
                 continue
             return Supported(made, len(tips), trunks, round(widest_unsupported(hollowed.inner, ceiling, tips), 1),
                              volume_of(made), spacing, why)

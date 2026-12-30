@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from f08_shapes import volume_of  # noqa: E402
 from f15_engrave import NO_PLATE_ROOM, RAISED, plate_places, plate_text  # noqa: E402
 from f17_hollow import hollow, inset  # noqa: E402
+import f18_support as f18  # noqa: E402
 from f18_support import support  # noqa: E402
 from test_hollow import flat  # noqa: E402
 
@@ -51,6 +52,39 @@ def test_the_number_reads_from_above():
     assert top.Volume() > low.Volume()                                         # the stroke of a 7 is at the top
     assert low.Center().x < top.Center().x                                     # its stem leans to the left below: not mirrored
     assert min(x.BoundingBox().ymin for x in solids) == pytest.approx(-tall / 2)          # the bar under it
+
+
+def test_a_union_that_loses_the_plate_is_not_accepted(monkeypatch):
+    """OpenCascade can give one valid solid without the plate: the next size of the balls is then tried."""
+    solid, wire = flat(38, 25)
+    done = hollow(solid, wire)
+    real, tried = f18.solid_of_tree, []
+
+    def lost_the_plate(segments, plate, s, swell):
+        tried.append(swell)
+        found = real(segments, plate, s, swell)
+        if len(tried) > 1:
+            return found
+        return found[0].cut(cq.Solid.makeBox(200, 200, 4, cq.Vector(-100, -100, -1))).Solids()
+
+    monkeypatch.setattr(f18, "solid_of_tree", lost_the_plate)
+    held = support(done, number=48)
+    assert len(tried) > 1 and held.support.BoundingBox().zmin == pytest.approx(0, abs=0.01)
+
+
+def test_a_support_that_is_written_wrong_once_on_a_plate_is_not_accepted(monkeypatch):
+    """A solid can be written right as it was built and wrong once meshed and placed on a plate."""
+    solid, wire = flat(38, 25)
+    done = hollow(solid, wire)
+    real, asked = f18.reads_back, []
+
+    def wrong_once_moved(made):
+        asked.append(made.BoundingBox().xmin)
+        return len(asked) > 1 and real(made)
+
+    monkeypatch.setattr(f18, "reads_back", wrong_once_moved, raising=False)
+    held = support(done)
+    assert len(asked) == 2 and asked[0] > held.support.BoundingBox().xmin + 50 and held.support.isValid()
 
 
 def test_a_plate_without_room_keeps_the_number_out_and_still_builds():
