@@ -11,7 +11,8 @@ Every support is checked: one valid solid that holds the whole plate and is stil
 and placed as on a plate), no overlap with the shell, inside the opening all
 over (it must come out), and the widest flat stretch of ceiling with no tip or wall near is measured. OpenCascade now and then
 makes a broken union (the plate can even be missing from it): the balls of the joints are then made a little larger or smaller, and then fewer, wider spaced tips are
-tried. NoSupport is raised when nothing works; the element is left out and listed.
+tried. NoSupport is raised when nothing works; the element is left out and listed. A union can also take the whole process down
+(an access violation): the caller is told each setting before it is tried, and bans those (f19_lighting.survive).
 """
 import math
 from dataclasses import dataclass
@@ -293,8 +294,9 @@ def widest_unsupported(inner, ceiling, tips) -> float:
     return float(np.minimum(d, to_tip).max())
 
 
-def support(hollowed, s: Settings = Settings(), number=None) -> Supported:
-    """The support of a Hollowed (f17_hollow), or NoSupport. number: of the element, raised on the plate when given."""
+def support(hollowed, s: Settings = Settings(), number=None, banned=(), trying=None) -> Supported:
+    """The support of a Hollowed (f17_hollow), or NoSupport. number: of the element, raised on the plate when given.
+    banned: the settings (share of the spacing, swell of the balls) not to try; trying: called with each before it is."""
     import cadquery as cq
 
     base = inset(hollowed.hole, s.clear)
@@ -312,6 +314,11 @@ def support(hollowed, s: Settings = Settings(), number=None) -> Supported:
             raise NoSupport(NO_TREE)
         plate, why = numbered(prism(base, s.plate), base, segments, s, number)
         for swell in SWELLS:
+            if (share, swell) in banned:
+                last = BROKEN
+                continue
+            if trying:
+                trying((share, swell))
             try:
                 found = solid_of_tree(segments, plate, s, swell)
             except Exception:
