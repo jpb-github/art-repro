@@ -25,7 +25,7 @@ from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QRadioButton, QToolButton, QVBoxLayout, QWidget
 
-from app import settings
+from app import configuration, settings
 from app.front_view import FrontView
 from app.param_form import ParamForm, _scrolling
 from app.paving_job import PavingJob
@@ -39,6 +39,7 @@ from core.elements import give_heights, number_elements
 HINT = ("A wooden frame with room behind its backing for the electronics; the red contour bounds the paving. All dimensions "
         "in mm. Generate saves the files you choose.")
 NO_VIEW = "Nothing to draw: the form has an error."
+SAVED = "framed_art_saved"          # the values a configuration file holds (see mark_saved)
 SEED_FIELDS = ("seed", "paving_seed", "map_seed", "top_seed", "curve_seed", "color_seed", "shape_seed")
 RANDOMIZE_TIPS = {"seed": "Randomize: a new paving contour",
                   "paving_seed": "Randomize the paving seed; Draw paving places its cells",
@@ -225,6 +226,8 @@ class FramedArtTab(QWidget):
         self._update_buttons()
         self._update_view()
         self._remember()                                                # the first draw stays for the next launch
+        if not remembered:                                              # a first launch: nothing of the user's to lose
+            self.mark_saved()
 
     def _remember(self) -> None:
         """The last valid values of the form are kept for the next launch, the seeds among them."""
@@ -254,6 +257,41 @@ class FramedArtTab(QWidget):
         self._holding = False
         self._update_view()
         self._remember()
+
+    def mark_saved(self) -> None:
+        """The values on screen are in a configuration file: "Generate" wrote one, or they were just loaded."""
+        settings.remember_form(SAVED, self.form.raw())
+
+    def unsaved_changes(self, values: dict) -> bool:
+        """Whether loading `values` would lose something: the values on screen are not the saved ones, and `values` differ."""
+        now, saved = configuration.canonical(self.form.raw()), settings.load_form(SAVED)
+        return (not saved or now != configuration.canonical(saved)) and now != configuration.canonical(values)
+
+    def load_configuration(self, values: dict) -> tuple:
+        """Every value of the form replaced by those of a configuration file (a missing one by its default), the paving drawn;
+        what to say about the swatch."""
+        self.paving_job.cancel()
+        self._paving = None
+        self._holding = True
+        self.form.reset()
+        self.form.restore(values)
+        self._holding = False
+        self._update_view()
+        self._remember()
+        self.place_paving()
+        return self._swatch_notes(values)
+
+    def _swatch_notes(self, values: dict) -> tuple:
+        raw, wanted = self.form.raw(), values.get("swatch")
+        if str(raw["colors"]).lower() != "on" or not wanted:
+            return ()
+        if raw["swatch"] != wanted:
+            return ("The swatch %s is not made by the filaments of this computer: %s is shown."
+                    % (wanted, raw["swatch"] or "no swatch"),)
+        saved = values.get("swatch_filaments")
+        if saved and saved != raw["swatch_filaments"]:
+            return ("The filaments of the swatch %s differ from those saved: these of this computer are used." % wanted,)
+        return ()
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy

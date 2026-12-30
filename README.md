@@ -86,7 +86,9 @@ The strand runs through the elements in the order of their numbers, in snake: th
 
 On the plates, the elements stand on their foot, at least 5 mm apart, and cover at most 80 % of the bed. Each has its number from the 2D map engraved underneath (for inside lighting the shell has no number: it is raised on the plate of its support, in a sans-serif font, read from above). An element that cannot be printed or engraved is listed in `plates.csv` with the reason. Slicing settings are up to your slicer.
 
-The color letters on the map match those in the lists and plate names. Large designs with complex tops can take a few minutes to build and produce files of 100 MB or more. **Cancel** stops the work without saving anything, and **Save again** saves the last result to another folder.
+The color letters on the map match those in the lists and plate names. Large designs with complex tops can take a few minutes to build and produce files of 100 MB or more. **Cancel** stops the work and saves none of these files, and **Save again** saves the last result to another folder.
+
+Every **Generate** also writes `configuration.json` into the subfolder, with all the settings and the outputs you ticked. It is written first, so it is there even when the generation fails or is cancelled. To get those settings back, use **File > Load configuration...** (Ctrl+O). The app asks before replacing settings that no generation has saved. Your own filament files are not in it.
 
 ### Recipe for the sample picture
 

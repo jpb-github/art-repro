@@ -15,7 +15,6 @@ SVG, LIST, MATCH, MODEL, PRINT, WIRING = "svg", "list", "match", "model", "print
 CHOICES = ((SVG, "2D map (SVG)"), (LIST, "Element list with colors (CSV)"), (MATCH, "Color match file (Excel)"),
            (MODEL, "Full 3D model (STEP)"), (PRINT, "Print files (STEP plates)"),
            (WIRING, "Wiring diagram (SVG) and WLED map (JSON)"))
-LATER = ("Embedded code",)                                   # shown, to be designed
 NEED_COLORS = (LIST, MATCH)
 FIRST = (SVG, MODEL)                                                          # checked when nothing is remembered
 MATCH_NAME = "Color match.xlsx"

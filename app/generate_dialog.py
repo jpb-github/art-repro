@@ -1,11 +1,11 @@
-"""The small dialog of "Generate": a check box per output (app.outputs), the ones to be designed later disabled. The checked
+"""The small dialog of "Generate": a check box per output (app.outputs). The checked
 boxes are remembered between launches; a box that is disabled (no colors, a print method to be designed) keeps what was remembered."""
 from typing import Mapping
 
 from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QVBoxLayout, QWidget
 
 from app import settings
-from app.outputs import CHOICES, FIRST, LATER, NEED_COLORS, PRINT, colors_missing, print_missing
+from app.outputs import CHOICES, FIRST, NEED_COLORS, PRINT, colors_missing, print_missing
 
 REMEMBERED = "generate"
 
@@ -28,12 +28,6 @@ class GenerateDialog(QDialog):
             check.setChecked(usable and remembered.get(key, key in FIRST) is True)
             check.toggled.connect(self._update)
             self.boxes[key] = check
-            box.addWidget(check)
-        self.later: list[QCheckBox] = []
-        for label in LATER:
-            check = QCheckBox("%s (later)" % label)
-            check.setEnabled(False)
-            self.later.append(check)
             box.addWidget(check)
         notes = "\n".join(filter(None, (missing, no_print)))
         self.note = QLabel(notes)

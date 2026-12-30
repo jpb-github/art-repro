@@ -1,4 +1,5 @@
 """The button "Generate": its dialog, what a choice of outputs runs, and how the files are saved."""
+import json
 import os
 import time
 import zipfile
@@ -8,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QCheckBox  # noqa: E402
 
 from app import settings  # noqa: E402
 from app.framed_art_tab import FramedArtTab  # noqa: E402
@@ -34,14 +35,13 @@ def params(**fields):
 
 # ---- the dialog ----
 
-def test_the_dialog_lists_the_outputs_and_the_later_ones_are_disabled(qapp):
+def test_the_dialog_lists_the_outputs(qapp):
     dialog = GenerateDialog(params(colors="On"))
     assert [c.text() for c in dialog.boxes.values()] == ["2D map (SVG)", "Element list with colors (CSV)",
                                                         "Color match file (Excel)", "Full 3D model (STEP)",
                                                         "Print files (STEP plates)",
                                                         "Wiring diagram (SVG) and WLED map (JSON)"]
-    assert [c.text() for c in dialog.later] == ["Embedded code (later)"]
-    assert not any(c.isEnabled() or c.isChecked() for c in dialog.later)
+    assert dialog.findChildren(QCheckBox) == list(dialog.boxes.values())      # nothing "to be designed later"
     assert dialog.chosen() == (SVG, MODEL) and dialog.generate_button.isEnabled() and not dialog.note.isVisibleTo(dialog)
     for box in dialog.boxes.values():
         box.setChecked(False)
@@ -252,7 +252,9 @@ def test_one_folder_gets_every_chosen_file_and_save_again_repeats_them(qapp, tmp
         assert w._busy and not tab.generate_button.isEnabled()
         finish(qapp, w)
         assert not asked.errors and not asked.failures and asked.folders == 1 and asked.replaced == []
-        assert names(out) == ["2D map.svg", "Color match.xlsx", "Element list.csv", "Full 3D model.step"]
+        assert names(out) == ["2D map.svg", "Color match.xlsx", "Element list.csv", "Full 3D model.step", "configuration.json"]
+        kept = json.loads(next(out.glob("*/configuration.json")).read_text(encoding="utf-8"))
+        assert kept["settings"] == tab.form.raw() and kept["outputs"] == [SVG, LIST, MATCH, MODEL]
         assert w.statusBar().currentMessage().startswith("Saved 4 files in ") and w.save_button.isEnabled()
         with zipfile.ZipFile(next(out.glob("*/Color match.xlsx"))) as z:
             assert "Polymaker" in z.read("xl/worksheets/sheet1.xml").decode("utf-8")
@@ -260,6 +262,10 @@ def test_one_folder_gets_every_chosen_file_and_save_again_repeats_them(qapp, tmp
         asked.folder = again
         w.save_button.click()
         assert names(again) == names(out) and asked.folders == 2
+        tab.form.set_value("cells", "9")                                 # "Save again" keeps what that run was made with
+        asked.folder = tmp_path / "third"
+        w.save_button.click()
+        assert json.loads(next(asked.folder.glob("*/configuration.json")).read_text(encoding="utf-8")) == kept
     finally:
         w.close()
     assert w.last_batch is None
@@ -295,7 +301,7 @@ def test_replacing_files_is_asked_once_before_generating(qapp, tmp_path, replace
 
 
 @pytest.mark.parametrize("how", ["cancel", "failure"])
-def test_a_cancel_or_a_failure_saves_nothing(qapp, tmp_path, how):
+def test_a_cancel_or_a_failure_keeps_the_configuration_only(qapp, tmp_path, how):
     out = tmp_path / "out"
     out.mkdir()
     asked = Asked(out, SVG, MODEL)
@@ -307,8 +313,55 @@ def test_a_cancel_or_a_failure_saves_nothing(qapp, tmp_path, how):
         if how == "cancel":
             w.cancel_button.click()
         finish(qapp, w)
-        assert list(out.iterdir()) == [] and w.last_batch is None and not w.save_button.isEnabled()
+        assert names(out) == ["configuration.json"] and w.last_batch is None and not w.save_button.isEnabled()
         assert len(asked.failures) == (how == "failure")
+    finally:
+        w.close()
+
+
+def test_the_configuration_stays_when_the_other_files_cannot_be_saved(qapp, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    asked = Asked(out, SVG)
+    w = asked.window(tmp_path)
+    try:
+        folder = out / folder_name(w.framed_art_tab.form.params())
+        (folder / "2D map.svg").mkdir(parents=True)                       # a folder where the file should go
+        w.framed_art_tab.generate_button.click()
+        finish(qapp, w)
+        assert len(asked.errors) == 1 and (folder / "configuration.json").is_file()
+    finally:
+        w.close()
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_an_existing_configuration_is_replaced_only_after_asking(qapp, tmp_path, replace):
+    out = tmp_path / "out"
+    out.mkdir()
+    asked = Asked(out, SVG, replace=replace)
+    w = asked.window(tmp_path)
+    try:
+        folder = out / folder_name(w.framed_art_tab.form.params())
+        folder.mkdir()
+        (folder / "configuration.json").write_text("old")
+        w.framed_art_tab.generate_button.click()
+        finish(qapp, w)
+        assert asked.replaced == [["configuration.json"]]
+        assert ((folder / "configuration.json").read_text(encoding="utf-8") == "old") != replace
+        assert (folder / "2D map.svg").exists() == replace
+    finally:
+        w.close()
+
+
+def test_a_configuration_that_cannot_be_written_generates_nothing(qapp, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    asked = Asked(out, SVG)
+    w = asked.window(tmp_path)
+    try:
+        (out / folder_name(w.framed_art_tab.form.params())).write_text("a file")
+        w.framed_art_tab.generate_button.click()
+        assert w._batch is None and not w.controller.is_running() and len(asked.errors) == 1
     finally:
         w.close()
 
@@ -322,7 +375,8 @@ def test_a_broken_workbook_of_the_settings_folder_is_reported_before_anything_ru
     try:
         w.framed_art_tab.form.set_value("colors", "On")
         w.framed_art_tab.generate_button.click()
-        assert w._batch is None and len(asked.errors) == 1 and str(own) in asked.errors[0] and not list(tmp_path.glob("Framed Art*"))
+        assert w._batch is None and len(asked.errors) == 1 and str(own) in asked.errors[0]
+        assert [p.name for p in tmp_path.glob("Framed Art*/*")] == ["configuration.json"]      # it stays
     finally:
         w.close()
         own.unlink()
@@ -341,7 +395,6 @@ def test_the_wiring_diagram_runs_its_own_part_after_the_quick_map_and_keeps_both
 
 
 def test_the_wiring_files_are_saved_in_the_folder_from_the_window(qapp, tmp_path):
-    import json
     out = tmp_path / "out"
     out.mkdir()
     asked = Asked(out, WIRING)
@@ -350,7 +403,7 @@ def test_the_wiring_files_are_saved_in_the_folder_from_the_window(qapp, tmp_path
         folder = out / folder_name(w.framed_art_tab.form.params())
         w.framed_art_tab.generate_button.click()
         finish(qapp, w)
-        assert names(out) == ["Wiring diagram.svg", "ledmap.json"]
+        assert names(out) == ["Wiring diagram.svg", "configuration.json", "ledmap.json"]
         data = json.loads((folder / "ledmap.json").read_text(encoding="utf-8"))
         svg = (folder / "Wiring diagram.svg").read_text(encoding="utf-8")
         assert svg.startswith("<?xml")

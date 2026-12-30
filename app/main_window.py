@@ -4,9 +4,10 @@ A thin layer over the core: it gets a JobService (and through it the Cache) and 
 tab emits generate_requested(params). Worker threads write to the log through the log_requested signal.
 
 Generating: the dialog says what is wanted (app.generate_dialog), then the folder, once, and whether files there may be
-replaced. The color match file is written first, then the parts run one after the other (app.outputs); when all are done their
-files are saved together into one subfolder of that folder, so a failure or Cancel saves nothing. "Save again" saves that last
-set into the same subfolder of a folder asked anew.
+replaced. The configuration file (app.configuration) is written into the subfolder at once and stays whatever happens next. Then
+the color match file is written and the parts run one after the other (app.outputs); when all are done their files are saved
+together into that subfolder, so a failure or Cancel saves none of them. "Save again" saves that last set, the configuration
+among them, into the same subfolder of a folder asked anew.
 """
 import shutil
 import tempfile
@@ -15,18 +16,19 @@ from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QDockWidget, QFileDialog, QLabel, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QToolButton, QWidget)
 
+from app import configuration
 from app.framed_art_tab import FramedArtTab
 from app.about import APP_NAME, show_about
 from app.job_controller import JobController
 from app.theme import STYLESHEET, app_icon
-from app.generate_dialog import ask_outputs
-from app.outputs import folder_name, plan, saved_name
+from app.generate_dialog import REMEMBERED as OUTPUT_CHOICES, ask_outputs
+from app.outputs import CHOICES, folder_name, plan, saved_name
 from app.wait_cursor import WaitCursor
-from app.save_flow import choose_folder, confirm_overwrite, report_save_error
-from app.settings import data_dir, last_dir, remember_dir
+from app.save_flow import choose_file, choose_folder, confirm_load, confirm_overwrite, report_load_error, report_save_error, show_notes
+from app.settings import data_dir, last_dir, remember_dir, remember_form
 from core.cache import CacheError
 from core.colors import decode_filaments
 from core.catalogue import Part
@@ -66,6 +68,8 @@ def _show_failure(parent: QWidget, error: str, details: str) -> None:
 # module-level defaults: the constructor arguments of the same names shadow the imported functions inside __init__
 _ask_outputs, _choose_folder = ask_outputs, choose_folder
 _confirm_overwrite, _report_save_error = confirm_overwrite, report_save_error
+_choose_file, _report_load_error, _show_notes = choose_file, report_load_error, show_notes
+_confirm_load = confirm_load
 
 
 class _Batch:
@@ -92,7 +96,9 @@ class MainWindow(QMainWindow):
     def __init__(self, service: JobService, *, confirm_clear: Callable[[QWidget, str], bool] | None = None,
                  report_failure: Callable[[QWidget, str, str], None] | None = None,
                  ask_outputs: Callable | None = None, choose_folder: Callable | None = None,
-                 confirm_overwrite: Callable | None = None, report_save_error: Callable | None = None):
+                 confirm_overwrite: Callable | None = None, report_save_error: Callable | None = None,
+                 choose_file: Callable | None = None, report_load_error: Callable | None = None,
+                 show_notes: Callable | None = None, confirm_load: Callable | None = None):
         super().__init__()
         self.service = service
         self._confirm_clear = confirm_clear or _ask_clear
@@ -101,6 +107,10 @@ class MainWindow(QMainWindow):
         self._choose_folder = choose_folder or _choose_folder
         self._confirm_overwrite = confirm_overwrite or _confirm_overwrite
         self._report_save_error = report_save_error or _report_save_error
+        self._choose_file = choose_file or _choose_file
+        self._report_load_error = report_load_error or _report_load_error
+        self._show_notes = show_notes or _show_notes
+        self._confirm_load = confirm_load or _confirm_load
         self.last_batch: _Batch | None = None            # the files of the last complete generation, for "Save again"
         self._batch: _Batch | None = None                # the one that is running
         self._busy = False
@@ -132,6 +142,10 @@ class MainWindow(QMainWindow):
         self.log_dock.hide()                      # collapsed by default; View > Log shows it
         self.log_requested.connect(self.append_log)
 
+        self.load_action = QAction("&Load configuration...", self)
+        self.load_action.setShortcut(QKeySequence("Ctrl+O"))
+        self.load_action.triggered.connect(self.load_configuration)
+        self.menuBar().addMenu("&File").addAction(self.load_action)
         self.clear_cache_action = QAction("Clear cache", self)
         self.clear_cache_action.triggered.connect(self.clear_cache)
         self.clear_log_action = QAction("Clear log", self)
@@ -214,6 +228,38 @@ class MainWindow(QMainWindow):
         self.refresh_cache_info()
         return True
 
+    # ---- loading ----
+    def load_configuration(self) -> bool:
+        """"File > Load configuration...": the form and the checked outputs as an earlier "Generate" kept them."""
+        if self._busy:
+            return False
+        path = self._choose_file(self, self.last_save_dir)
+        if path is None:
+            return False
+        path = Path(path)
+        try:
+            loaded = configuration.read(path)
+        except configuration.ConfigurationError as e:
+            self.show_status("Not loaded: %s" % e)
+            self.append_log("Not loaded: %s" % e)
+            self._report_load_error(self, str(e))
+            return False
+        if self.framed_art_tab.unsaved_changes(loaded.values) and not self._confirm_load(self):
+            self.show_status("Nothing loaded: the parameters stay")
+            return False
+        notes = loaded.notes + self.framed_art_tab.load_configuration(loaded.values)
+        self.framed_art_tab.mark_saved()
+        remember_form(OUTPUT_CHOICES, {key: key in loaded.outputs for key, _ in CHOICES})
+        folder = path.parent                     # beside the run's subfolder, so the next run does not go inside it
+        self.last_save_dir = folder.parent if folder.name.startswith("Framed Art print ") else folder
+        self.show_status("Loaded %s" % path)
+        self.append_log("Loaded %s" % path)
+        for note in notes:
+            self.append_log(note)
+        if notes:
+            self._show_notes(self, notes)
+        return True
+
     # ---- generating ----
     def generate(self, params) -> bool:
         """Ask what and where, then make it; False when nothing was started."""
@@ -232,17 +278,36 @@ class MainWindow(QMainWindow):
             return False
         folder = Path(folder)
         prints = any(part.key == "framed_art_print" for part in parts)
-        existing = existing_targets(folder / folder_name(params), filter(None, names), prints)
+        existing = existing_targets(folder / folder_name(params), [*filter(None, names), configuration.NAME], prints)
         if existing and not self._confirm_overwrite(self, existing):
             self.show_status("Nothing generated: the existing files stay")
             return False
         self.last_save_dir = folder
         batch = _Batch(params, parts, keep, folder, existing)
+        if not self._write_configuration(batch, chosen):
+            batch.cleanup()
+            return False
         if match_name and not self._write_match(batch, match_name):
             batch.cleanup()
             return False
         self._batch = batch
         self._next_job()
+        return True
+
+    def _write_configuration(self, batch: _Batch, outputs: tuple) -> bool:
+        """The configuration file into the subfolder, at once: it stays when the generation fails or is cancelled. The copy in
+        the staging folder is for "Save again"."""
+        target = batch.folder / batch.subfolder / configuration.NAME
+        try:
+            configuration.write(target, self.framed_art_tab.form.raw(), outputs)
+            shutil.copyfile(target, batch.staging / configuration.NAME)
+        except OSError as e:
+            self.show_status("Configuration not saved: %s" % e)
+            self.append_log("Configuration not saved: %s" % e)
+            self._report_save_error(self, str(e))
+            return False
+        self.append_log("Saved %s" % target)
+        self.framed_art_tab.mark_saved()
         return True
 
     def _write_match(self, batch: _Batch, name: str) -> bool:
@@ -285,18 +350,20 @@ class MainWindow(QMainWindow):
             self._batch.cancelled = True
         self.controller.cancel()
 
-    def _save(self, batch: _Batch, folder: Path, allowed: set) -> list[Path] | None:
-        """Copy the files of the batch into its subfolder of folder; files not in `allowed` are replaced only after asking."""
+    def _save(self, batch: _Batch, folder: Path, allowed: set, more: tuple = ()) -> list[Path] | None:
+        """Copy the files of the batch (and `more`) into its subfolder of folder; files not in `allowed` are replaced only after
+        asking."""
         target = folder / batch.subfolder
+        files = [*batch.files, *more]
         try:
             try:
-                written = save_files(batch.files, target)
+                written = save_files(files, target)
             except SaveConflict as conflict:
                 appeared = [p for p in conflict.paths if p not in allowed]
                 if appeared and not self._confirm_overwrite(self, appeared):
                     self.show_status("Nothing saved: the existing files stay. Save again chooses another folder")
                     return None
-                written = save_files(batch.files, target, overwrite=True)
+                written = save_files(files, target, overwrite=True)
         except SaveError as e:
             self.show_status("Save failed: %s" % e)
             self.append_log("Save failed: %s" % e)
@@ -327,6 +394,7 @@ class MainWindow(QMainWindow):
         self.framed_art_tab.set_busy(busy)
         self.cancel_button.setVisible(busy)
         self.clear_cache_action.setEnabled(not busy)
+        self.load_action.setEnabled(not busy)
         self._busy = busy
         self._wait_cursor.set(busy)
         self._update_save_button()
@@ -343,7 +411,8 @@ class MainWindow(QMainWindow):
         if folder is None:
             self.append_log("Save cancelled")
             return None
-        return self._save(self.last_batch, Path(folder), set())
+        config = (self.last_batch.staging / configuration.NAME, configuration.NAME)
+        return self._save(self.last_batch, Path(folder), set(), (config,))
 
     def _on_job_started(self, label: str) -> None:
         self._job_label, self._job_start, self._pieces_done = label, time.monotonic(), 0
